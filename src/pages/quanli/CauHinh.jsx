@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { useAlert } from '../../hooks/useAlert.jsx';
+import { cacheDelete } from '../../utils/cache';
 import api from '../../services/api';
 import '../../styles/admin.css';
 import './CauHinh.css';
@@ -25,6 +26,10 @@ export default function CauHinh() {
     phu_cap_gs_ban_tru: 250000,
     phu_cap_gs_an: 100000,
     phu_cap_y_te: 70000,
+    gio_bat_dau_an: '10:55',
+    gio_ket_thuc_an: '11:30',
+    gio_bat_dau_ngu: '11:20',
+    gio_ket_thuc_ngu: '12:00',
   });
   const [managers, setManagers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -52,6 +57,10 @@ export default function CauHinh() {
             phu_cap_gs_ban_tru: he_thong.phu_cap_gs_ban_tru !== undefined ? parseInt(he_thong.phu_cap_gs_ban_tru) : 250000,
             phu_cap_gs_an:     he_thong.phu_cap_gs_an !== undefined ? parseInt(he_thong.phu_cap_gs_an) : 100000,
             phu_cap_y_te:      he_thong.phu_cap_y_te !== undefined ? parseInt(he_thong.phu_cap_y_te) : 70000,
+            gio_bat_dau_an:    he_thong.gio_bat_dau_an    || '10:55',
+            gio_ket_thuc_an:   he_thong.gio_ket_thuc_an   || '11:30',
+            gio_bat_dau_ngu:   he_thong.gio_bat_dau_ngu   || '11:20',
+            gio_ket_thuc_ngu:  he_thong.gio_ket_thuc_ngu  || '12:00',
           });
         }
         if (resUsers.data?.ok) {
@@ -63,6 +72,14 @@ export default function CauHinh() {
   }, []);
 
   const handleSave = async () => {
+    if (isSuperAdmin) {
+      if ((heThong.gio_bat_dau_an || '10:55') >= (heThong.gio_ket_thuc_an || '11:30')) {
+        return showAlert('Giờ mở điểm danh Ca Ăn phải nhỏ hơn giờ đóng!', 'warning');
+      }
+      if ((heThong.gio_bat_dau_ngu || '11:20') >= (heThong.gio_ket_thuc_ngu || '12:00')) {
+        return showAlert('Giờ mở điểm danh Ca Ngủ phải nhỏ hơn giờ đóng!', 'warning');
+      }
+    }
     setSaving(true);
     try {
       const payloadHeThong = { ...heThong };
@@ -70,8 +87,13 @@ export default function CauHinh() {
         delete payloadHeThong.bao_tri;
         delete payloadHeThong.thong_bao_bao_tri;
         delete payloadHeThong.thoi_gian_bao_tri;
+        delete payloadHeThong.gio_bat_dau_an;
+        delete payloadHeThong.gio_ket_thuc_an;
+        delete payloadHeThong.gio_bat_dau_ngu;
+        delete payloadHeThong.gio_ket_thuc_ngu;
       }
       await api.post('/api/hethong/save/', payloadHeThong);
+      cacheDelete('cache_cauhinh');
       if (refreshSystemStatus) await refreshSystemStatus();
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
@@ -235,6 +257,149 @@ export default function CauHinh() {
             </div>
           </div>
         </div>
+
+        {/* Thiết lập Khung Giờ Điểm Danh Ăn & Ngủ - Dành riêng cho Super Admin */}
+        {isSuperAdmin && (
+          <div className="cauhinh-section" style={{ border: '1.5px solid #c7d2fe', boxShadow: '0 4px 14px rgba(99, 102, 241, 0.08)' }}>
+            <div className="cauhinh-section-header" style={{ background: '#eef2ff', color: '#3730a3' }}>
+              <i className="fas fa-clock" style={{ color: '#4f46e5' }}></i>
+              <span>Thiết lập Giờ Điểm Danh Ăn & Ngủ (Super Admin)</span>
+              <span style={{
+                marginLeft: 'auto',
+                background: '#e0e7ff',
+                color: '#3730a3',
+                border: '1px solid #a5b4fc',
+                padding: '2px 8px',
+                borderRadius: 4,
+                fontSize: '.74rem',
+                fontWeight: 700
+              }}>
+                Ăn: {heThong.gio_bat_dau_an}–{heThong.gio_ket_thuc_an} • Ngủ: {heThong.gio_bat_dau_ngu}–{heThong.gio_ket_thuc_ngu}
+              </span>
+            </div>
+            <div className="cauhinh-section-body">
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14 }}>
+                {/* Khung giờ Ca Ăn */}
+                <div style={{ background: '#fff7ed', border: '1.5px solid #fed7aa', borderRadius: 10, padding: '12px 14px' }}>
+                  <div style={{ fontWeight: 700, color: '#c2410c', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6, fontSize: '.95rem' }}>
+                    <i className="fas fa-utensils" style={{ color: '#ea580c' }}></i>
+                    <span>Ca Ăn Trưa ({heThong.gio_bat_dau_an} – {heThong.gio_ket_thuc_an})</span>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                    <div>
+                      <label className="form-label" style={{ fontSize: '.8rem', color: '#9a3412', marginBottom: 4 }}>Giờ mở điểm danh</label>
+                      <input
+                        type="time"
+                        className="form-control"
+                        style={{ fontWeight: 700, fontSize: '1rem', color: '#9a3412', background: '#fff', borderColor: '#fdba74' }}
+                        value={heThong.gio_bat_dau_an || '10:55'}
+                        onChange={(e) => setHeThong({ ...heThong, gio_bat_dau_an: e.target.value })}
+                      />
+                    </div>
+                    <div>
+                      <label className="form-label" style={{ fontSize: '.8rem', color: '#9a3412', marginBottom: 4 }}>Giờ đóng / khóa sổ</label>
+                      <input
+                        type="time"
+                        className="form-control"
+                        style={{ fontWeight: 700, fontSize: '1rem', color: '#9a3412', background: '#fff', borderColor: '#fdba74' }}
+                        value={heThong.gio_ket_thuc_an || '11:30'}
+                        onChange={(e) => setHeThong({ ...heThong, gio_ket_thuc_an: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Khung giờ Ca Ngủ */}
+                <div style={{ background: '#eef2ff', border: '1.5px solid #c7d2fe', borderRadius: 10, padding: '12px 14px' }}>
+                  <div style={{ fontWeight: 700, color: '#3730a3', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6, fontSize: '.95rem' }}>
+                    <i className="fas fa-bed" style={{ color: '#4f46e5' }}></i>
+                    <span>Ca Ngủ Trưa ({heThong.gio_bat_dau_ngu} – {heThong.gio_ket_thuc_ngu})</span>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                    <div>
+                      <label className="form-label" style={{ fontSize: '.8rem', color: '#312e81', marginBottom: 4 }}>Giờ mở điểm danh</label>
+                      <input
+                        type="time"
+                        className="form-control"
+                        style={{ fontWeight: 700, fontSize: '1rem', color: '#312e81', background: '#fff', borderColor: '#a5b4fc' }}
+                        value={heThong.gio_bat_dau_ngu || '11:20'}
+                        onChange={(e) => setHeThong({ ...heThong, gio_bat_dau_ngu: e.target.value })}
+                      />
+                    </div>
+                    <div>
+                      <label className="form-label" style={{ fontSize: '.8rem', color: '#312e81', marginBottom: 4 }}>Giờ đóng / khóa sổ</label>
+                      <input
+                        type="time"
+                        className="form-control"
+                        style={{ fontWeight: 700, fontSize: '1rem', color: '#312e81', background: '#fff', borderColor: '#a5b4fc' }}
+                        value={heThong.gio_ket_thuc_ngu || '12:00'}
+                        onChange={(e) => setHeThong({ ...heThong, gio_ket_thuc_ngu: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ marginTop: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    style={{ fontSize: '.82rem', padding: '6px 12px' }}
+                    onClick={() => setHeThong(prev => ({
+                      ...prev,
+                      gio_bat_dau_an: '10:55',
+                      gio_ket_thuc_an: '11:30',
+                      gio_bat_dau_ngu: '11:20',
+                      gio_ket_thuc_ngu: '12:00',
+                    }))}
+                    title="Đặt lại khung giờ mặc định chuẩn của trường"
+                  >
+                    <i className="fas fa-undo"></i> Mặc định chuẩn (Ăn 10:55–11:30 • Ngủ 11:20–12:00)
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    style={{ fontSize: '.82rem', padding: '6px 12px', color: '#4f46e5', borderColor: '#a5b4fc', background: '#f5f3ff' }}
+                    onClick={() => {
+                      const now = new Date();
+                      const startD = new Date(now.getTime() - 5 * 60000);
+                      const endD = new Date(now.getTime() + 55 * 60000);
+                      const fmt = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+                      const sStr = fmt(startD);
+                      const eStr = fmt(endD);
+                      setHeThong(prev => ({
+                        ...prev,
+                        gio_bat_dau_an: sStr,
+                        gio_ket_thuc_an: eStr,
+                        gio_bat_dau_ngu: sStr,
+                        gio_ket_thuc_ngu: eStr,
+                      }));
+                    }}
+                    title="Điền nhanh khung giờ mở ngay lúc này trong 60 phút để kiểm thử hoặc cho GV điểm danh bù"
+                  >
+                    <i className="fas fa-bolt"></i> Mở ngay bây giờ (60 phút)
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={handleSave}
+                  disabled={saving}
+                  style={{ background: '#4f46e5', borderColor: '#4f46e5', fontWeight: 700, padding: '7px 16px', borderRadius: 8, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                >
+                  <i className={`fas ${saved ? 'fa-check' : saving ? 'fa-spinner fa-spin' : 'fa-save'}`}></i>
+                  {saved ? 'Đã lưu khung giờ!' : 'Áp dụng khung giờ'}
+                </button>
+              </div>
+
+              <small style={{ display: 'block', marginTop: 10, color: '#64748b', lineHeight: 1.5 }}>
+                <i className="fas fa-info-circle" style={{ color: '#4f46e5' }}></i> Khung giờ này áp dụng tức thì cho cổng điểm danh của Giáo viên (mở quét QR, lưu điểm danh, chốt sổ và tự động khóa sổ khi hết giờ).
+              </small>
+            </div>
+          </div>
+        )}
 
         {/* Chế độ bảo trì hệ thống - Chỉ Super Admin mới thấy và thao tác */}
         {isSuperAdmin && (

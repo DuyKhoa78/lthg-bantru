@@ -30,6 +30,28 @@ export default function GiamSatChot() {
     const [actionLoading, setActionLoading] = useState(false);
     const [autoRefresh, setAutoRefresh] = useState(true);
     const [currentTime, setCurrentTime] = useState(new Date());
+    const [gioCauHinh, setGioCauHinh] = useState({
+        anStart: '10:55',
+        anEnd: '11:30',
+        nguStart: '11:20',
+        nguEnd: '12:00',
+    });
+
+    useEffect(() => {
+        api.get('/api/cauhinh/')
+            .then(res => {
+                const ht = res.data?.he_thong;
+                if (ht) {
+                    setGioCauHinh({
+                        anStart: ht.gio_bat_dau_an || '10:55',
+                        anEnd: ht.gio_ket_thuc_an || '11:30',
+                        nguStart: ht.gio_bat_dau_ngu || '11:20',
+                        nguEnd: ht.gio_ket_thuc_ngu || '12:00',
+                    });
+                }
+            })
+            .catch(() => {});
+    }, []);
 
     // Live clock cho shiftInfo (cập nhật 15s/lần)
     useEffect(() => {
@@ -40,9 +62,10 @@ export default function GiamSatChot() {
     // Khung giờ ca trực
     const shiftInfo = useMemo(() => {
         const mins = currentTime.getHours() * 60 + currentTime.getMinutes();
+        const toM = (s, fb) => { const [h, m] = String(s || '').split(':').map(Number); return (!isNaN(h) && !isNaN(m)) ? h * 60 + m : fb; };
         if (chotLoai === '0') {
-            const start = 655; // 10h55
-            const end = 690;   // 11h30
+            const start = toM(gioCauHinh.anStart, 655);
+            const end = toM(gioCauHinh.anEnd, 690);
             let status = 'sap_den';
             let remaining = 0;
             if (mins >= start && mins < end) {
@@ -51,10 +74,10 @@ export default function GiamSatChot() {
             } else if (mins >= end) {
                 status = 'da_qua_gio';
             }
-            return { status, remaining, startLabel: '10:55', endLabel: '11:30', name: 'Ca Ăn' };
+            return { status, remaining, startLabel: gioCauHinh.anStart, endLabel: gioCauHinh.anEnd, name: 'Ca Ăn' };
         } else {
-            const start = 680; // 11h20
-            const end = 720;   // 12h00
+            const start = toM(gioCauHinh.nguStart, 680);
+            const end = toM(gioCauHinh.nguEnd, 720);
             let status = 'sap_den';
             let remaining = 0;
             if (mins >= start && mins < end) {
@@ -63,9 +86,9 @@ export default function GiamSatChot() {
             } else if (mins >= end) {
                 status = 'da_qua_gio';
             }
-            return { status, remaining, startLabel: '11:20', endLabel: '12:00', name: 'Ca Ngủ' };
+            return { status, remaining, startLabel: gioCauHinh.nguStart, endLabel: gioCauHinh.nguEnd, name: 'Ca Ngủ' };
         }
-    }, [currentTime, chotLoai]);
+    }, [currentTime, chotLoai, gioCauHinh]);
 
     const abortRef = useRef(null);
 
@@ -292,7 +315,7 @@ export default function GiamSatChot() {
                         }}
                         onClick={() => setChotLoai('0')}
                     >
-                        <i className="fas fa-utensils"></i> Trực Ăn (10:55 – 11:30)
+                        <i className="fas fa-utensils"></i> Trực Ăn ({gioCauHinh.anStart} – {gioCauHinh.anEnd})
                     </button>
                     <button
                         type="button"
@@ -306,7 +329,7 @@ export default function GiamSatChot() {
                         }}
                         onClick={() => setChotLoai('1')}
                     >
-                        <i className="fas fa-bed"></i> Trực Ngủ (11:20 – 12:00)
+                        <i className="fas fa-bed"></i> Trực Ngủ ({gioCauHinh.nguStart} – {gioCauHinh.nguEnd})
                     </button>
                 </div>
             </div>

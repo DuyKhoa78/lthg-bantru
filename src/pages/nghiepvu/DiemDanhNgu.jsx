@@ -129,11 +129,18 @@ export default function DiemDanhNgu() {
         return () => clearInterval(timer);
     }, []);
 
-    // Khung giờ trực ca ngủ: 11h20 (680) -> 12h00 (720)
+    const [khungGioDiemDanh, setKhungGioDiemDanh] = useState({
+        start: '11:20',
+        end: '12:00',
+        start_mins: 680,
+        end_mins: 720,
+    });
+
+    // Khung giờ trực ca ngủ (động theo cấu hình hệ thống)
     const shiftTiming = useMemo(() => {
         const mins = currentTime.getHours() * 60 + currentTime.getMinutes();
-        const start = 680;
-        const end = 720;
+        const start = khungGioDiemDanh.start_mins ?? 680;
+        const end = khungGioDiemDanh.end_mins ?? 720;
         let state;
         let remainingMins = 0;
         if (mins < start) {
@@ -144,8 +151,15 @@ export default function DiemDanhNgu() {
         } else {
             state = 'da_qua_gio';
         }
-        return { state, remainingMins, startLabel: '11:20', endLabel: '12:00' };
-    }, [currentTime]);
+        return {
+            state,
+            remainingMins,
+            start,
+            end,
+            startLabel: khungGioDiemDanh.start || '11:20',
+            endLabel: khungGioDiemDanh.end || '12:00'
+        };
+    }, [currentTime, khungGioDiemDanh]);
 
     const isDateToday = useMemo(() => {
         return date === todayVN();
@@ -226,6 +240,15 @@ export default function DiemDanhNgu() {
             if (cauhinh) {
                 setNguoiPhuTrach(cauhinh.nguoi_phu_trach || 'Người phụ trách');
                 setNamHocCauHinh(cauhinh.nam_hoc || '2026-2027');
+                if (cauhinh.gio_bat_dau_ngu && cauhinh.gio_ket_thuc_ngu) {
+                    const toM = (s, fb) => { const [h, m] = String(s || '').split(':').map(Number); return (!isNaN(h) && !isNaN(m)) ? h * 60 + m : fb; };
+                    setKhungGioDiemDanh({
+                        start: cauhinh.gio_bat_dau_ngu,
+                        end: cauhinh.gio_ket_thuc_ngu,
+                        start_mins: toM(cauhinh.gio_bat_dau_ngu, 680),
+                        end_mins: toM(cauhinh.gio_ket_thuc_ngu, 720),
+                    });
+                }
             }
         }).catch(console.error);
     }, []);
@@ -267,6 +290,7 @@ export default function DiemDanhNgu() {
                 if (res.data.my_assignments !== undefined) setMyAssignments(res.data.my_assignments);
                 if (res.data.bao_cao_records) setBaoCaoRecords(res.data.bao_cao_records);
                 if (res.data.khung_gio_bao_cao) setKhungGioBaoCao(res.data.khung_gio_bao_cao);
+                if (res.data.khung_gio_diem_danh) setKhungGioDiemDanh(res.data.khung_gio_diem_danh);
 
                 // Nếu xem ngày trong quá khứ hoặc tương lai, nạp danh sách HS theo lịch sử phân phòng của ngày đó
                 if (d !== todayVN()) {
@@ -543,10 +567,10 @@ export default function DiemDanhNgu() {
         if (isAdmin) return true;
         const mins = currentTime.getHours() * 60 + currentTime.getMinutes();
         if (user?.role === 'giao_vien' || user?.role === 'hoc_vu') {
-            return isDateToday && mins >= 680 && mins < 720; // 11:20 - 12:00
+            return isDateToday && mins >= shiftTiming.start && mins < shiftTiming.end;
         }
         return true;
-    }, [isAdmin, user, currentTime, isDateToday]);
+    }, [isAdmin, user, currentTime, isDateToday, shiftTiming.start, shiftTiming.end]);
 
     // Quyền thao tác:
     // Admin: có toàn quyền thao tác và cập nhật điểm danh bất cứ lúc nào (ngày hiện tại và ngày quá khứ).
@@ -1139,8 +1163,8 @@ export default function DiemDanhNgu() {
                 if (!canTeacherOperate) {
                     if (isGiaoVien) {
                         if (!hasTeacherDuty) showAlert(`Thầy/Cô không có lịch phân công trực trong ngày ${fmtDate(date)}.`, 'warning');
-                        else if (!isDateToday) showAlert(`Theo quy định, hệ thống chỉ mở điểm danh vào đúng khung giờ ngủ từ 11h20 đến 12h00 ngày ${fmtDate(date)}.`, 'warning');
-                        else if (shiftTiming.state === 'sap_den') showAlert(`Chưa đến giờ điểm danh ca ngủ (${shiftTiming.startLabel} – ${shiftTiming.endLabel}). Hệ thống sẽ mở lúc 11h20.`, 'warning');
+                        else if (!isDateToday) showAlert(`Theo quy định, hệ thống chỉ mở điểm danh vào đúng khung giờ ngủ từ ${shiftTiming.startLabel} đến ${shiftTiming.endLabel} ngày ${fmtDate(date)}.`, 'warning');
+                        else if (shiftTiming.state === 'sap_den') showAlert(`Chưa đến giờ điểm danh ca ngủ (${shiftTiming.startLabel} – ${shiftTiming.endLabel}). Hệ thống sẽ mở lúc ${shiftTiming.startLabel}.`, 'warning');
                         else if (shiftTiming.state === 'da_qua_gio') showAlert(`Đã hết khung giờ điểm danh ca ngủ (${shiftTiming.startLabel} – ${shiftTiming.endLabel}). Hệ thống đã tự động khóa sổ.`, 'warning');
                     }
                     return;
@@ -1191,8 +1215,8 @@ export default function DiemDanhNgu() {
             }
             if (isGiaoVien) {
                 if (!hasTeacherDuty) showAlert(`Thầy/Cô không có lịch phân công trực trong ngày ${fmtDate(date)}.`, 'warning');
-                else if (!isDateToday) showAlert(`Theo quy định, hệ thống chỉ mở điểm danh vào đúng khung giờ ngủ từ 11h20 đến 12h00 ngày ${fmtDate(date)}.`, 'warning');
-                else if (shiftTiming.state === 'sap_den') showAlert(`Chưa đến giờ điểm danh ca ngủ (${shiftTiming.startLabel} – ${shiftTiming.endLabel}). Hệ thống sẽ mở lúc 11h20.`, 'warning');
+                else if (!isDateToday) showAlert(`Theo quy định, hệ thống chỉ mở điểm danh vào đúng khung giờ ngủ từ ${shiftTiming.startLabel} đến ${shiftTiming.endLabel} ngày ${fmtDate(date)}.`, 'warning');
+                else if (shiftTiming.state === 'sap_den') showAlert(`Chưa đến giờ điểm danh ca ngủ (${shiftTiming.startLabel} – ${shiftTiming.endLabel}). Hệ thống sẽ mở lúc ${shiftTiming.startLabel}.`, 'warning');
                 else if (shiftTiming.state === 'da_qua_gio') showAlert(`Đã hết khung giờ điểm danh ca ngủ (${shiftTiming.startLabel} – ${shiftTiming.endLabel}). Hệ thống đã tự động khóa sổ.`, 'warning');
             }
             return;
@@ -1240,14 +1264,14 @@ export default function DiemDanhNgu() {
             }
             if (isGiaoVien) {
                 if (!hasTeacherDuty) return showAlert(`Thầy/Cô không có lịch phân công trực trong ngày ${fmtDate(date)}.`, 'warning');
-                if (!isDateToday) return showAlert(`Theo quy định, hệ thống chỉ mở điểm danh vào đúng khung giờ ngủ từ 11h20 đến 12h00 ngày ${fmtDate(date)}.`, 'warning');
-                if (shiftTiming.state === 'sap_den') return showAlert(`Chưa đến giờ điểm danh ca ngủ (${shiftTiming.startLabel} – ${shiftTiming.endLabel}). Hệ thống sẽ mở lúc 11h20.`, 'warning');
+                if (!isDateToday) return showAlert(`Theo quy định, hệ thống chỉ mở điểm danh vào đúng khung giờ ngủ từ ${shiftTiming.startLabel} đến ${shiftTiming.endLabel} ngày ${fmtDate(date)}.`, 'warning');
+                if (shiftTiming.state === 'sap_den') return showAlert(`Chưa đến giờ điểm danh ca ngủ (${shiftTiming.startLabel} – ${shiftTiming.endLabel}). Hệ thống sẽ mở lúc ${shiftTiming.startLabel}.`, 'warning');
                 if (shiftTiming.state === 'da_qua_gio') return showAlert(`Đã hết khung giờ điểm danh ca ngủ (${shiftTiming.startLabel} – ${shiftTiming.endLabel}). Hệ thống đã tự động khóa sổ.`, 'warning');
             }
             return;
         }
         if (!isAllowedTime()) {
-            return showAlert('Ngoài khung giờ điểm danh quy định (11h20 – 12h00)!', 'warning');
+            return showAlert(`Ngoài khung giờ điểm danh quy định (${shiftTiming.startLabel} – ${shiftTiming.endLabel})!`, 'warning');
         }
 
         // TÁCH BẠCH RÕ RÀNG:
@@ -2311,21 +2335,21 @@ ${htmlPagesStr}
                                         <div className="dd-shift-notice-banner danger">
                                             <i className="fas fa-lock"></i>
                                             <div>
-                                                <strong>Khóa điểm danh ca trực {fmtDate(date)}:</strong> Theo quy định, hệ thống chỉ mở vào đúng khung giờ ngủ từ <b>11h20 đến 12h00</b> ngày <b>{fmtDate(date)}</b>.
+                                                <strong>Khóa điểm danh ca trực {fmtDate(date)}:</strong> Theo quy định, hệ thống chỉ mở vào đúng khung giờ ngủ từ <b>{shiftTiming.startLabel} đến {shiftTiming.endLabel}</b> ngày <b>{fmtDate(date)}</b>.
                                             </div>
                                         </div>
                                     ) : shiftTiming.state === 'sap_den' ? (
                                         <div className="dd-shift-notice-banner pending">
                                             <i className="fas fa-hourglass-half"></i>
                                             <div>
-                                                <strong>Chưa đến giờ điểm danh ca ngủ (11h20 – 12h00):</strong> Hệ thống mở quét QR lúc 11h20. Hiện tại: <b><LiveClock /></b>.
+                                                <strong>Chưa đến giờ điểm danh ca ngủ ({shiftTiming.startLabel} – {shiftTiming.endLabel}):</strong> Hệ thống mở quét QR lúc {shiftTiming.startLabel}. Hiện tại: <b><LiveClock /></b>.
                                             </div>
                                         </div>
                                     ) : (shiftTiming.state === 'da_qua_gio' && !isAdmin) ? (
                                         <div className="dd-shift-notice-banner danger">
                                             <i className="fas fa-lock"></i>
                                             <div>
-                                                <strong>Đã hết khung giờ điểm danh ca ngủ (11h20 – 12h00):</strong> Hệ thống đã tự động khóa chỉnh sửa đối với giáo viên trực.
+                                                <strong>Đã hết khung giờ điểm danh ca ngủ ({shiftTiming.startLabel} – {shiftTiming.endLabel}):</strong> Hệ thống đã tự động khóa chỉnh sửa đối với giáo viên trực.
                                             </div>
                                         </div>
                                     ) : (

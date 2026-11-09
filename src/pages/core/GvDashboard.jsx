@@ -175,22 +175,34 @@ export default function GvDashboard() {
         return `${dow}, ${day}/${month}/${year}`;
     };
 
+    // Cấu hình giờ điểm danh động từ server
+    const timeCfg = useMemo(() => {
+        const cfg = dutyData?.khung_gio_cau_hinh;
+        return {
+            anStart: cfg?.an_start || '10:55',
+            anEnd: cfg?.an_end || '11:30',
+            anStartMins: cfg?.an_start_mins ?? 655,
+            anEndMins: cfg?.an_end_mins ?? 690,
+            nguStart: cfg?.ngu_start || '11:20',
+            nguEnd: cfg?.ngu_end || '12:00',
+            nguStartMins: cfg?.ngu_start_mins ?? 680,
+            nguEndMins: cfg?.ngu_end_mins ?? 720,
+        };
+    }, [dutyData]);
+
     // Kiểm tra giai đoạn thời gian trong ngày để highlight nhịp sinh hoạt bán trú
     const routinePhase = useMemo(() => {
         const h = currentTime.getHours();
         const m = currentTime.getMinutes();
         const totalMinutes = h * 60 + m;
 
-        // 10:55 (655m) - 11:20 (680m): Điểm danh Ca Ăn
-        if (totalMinutes >= 655 && totalMinutes < 680) return 'an';
-        // 11:20 (680m) - 12:00 (720m): Điểm danh Phòng Ngủ
-        if (totalMinutes >= 680 && totalMinutes <= 720) return 'diemdanh_ngu';
-        // 12:00 (720m) - 13:15 (795m): Học sinh ngủ trưa
-        if (totalMinutes > 720 && totalMinutes <= 795) return 'hs_ngu';
+        if (totalMinutes >= timeCfg.anStartMins && totalMinutes < timeCfg.nguStartMins) return 'an';
+        if (totalMinutes >= timeCfg.nguStartMins && totalMinutes <= timeCfg.nguEndMins) return 'diemdanh_ngu';
+        if (totalMinutes > timeCfg.nguEndMins && totalMinutes <= 795) return 'hs_ngu';
         // 13:15 (795m) - 13:30 (810m): Báo thức chiều
         if (totalMinutes > 795 && totalMinutes <= 810) return 'thuc';
         return null;
-    }, [currentTime]);
+    }, [currentTime, timeCfg]);
 
     // Tính toán số ca trực hôm nay (chỉ có 2 loại ca: Trực Ăn và Trực Ngủ)
     const shiftSummary = useMemo(() => {
@@ -621,7 +633,7 @@ export default function GvDashboard() {
                                 </div>
                                 <div className="gv-quick-meta">
                                     <h4>Khung giờ bán trú</h4>
-                                    <p>Điểm danh 11:20–12:00 • Ngủ 11:45–13:15</p>
+                                    <p>Điểm danh {timeCfg.nguStart}–{timeCfg.nguEnd} • Ngủ 11:45–13:15</p>
                                 </div>
                                 <i className="fas fa-info-circle gv-quick-arrow"></i>
                             </div>
@@ -647,7 +659,7 @@ export default function GvDashboard() {
                                 <div className="gv-step-content">
                                     <div className="gv-step-top">
                                         <strong className="gv-step-name">1. Ca Ăn Trưa</strong>
-                                        <span className="gv-step-hours">10:55 – 11:30</span>
+                                        <span className="gv-step-hours">{timeCfg.anStart} – {timeCfg.anEnd}</span>
                                     </div>
                                     <p className="gv-step-desc">
                                         Điểm danh học sinh ăn trưa tại nhà ăn, theo dõi khẩu phần và tác phong bàn ăn.
@@ -668,7 +680,7 @@ export default function GvDashboard() {
                                 <div className="gv-step-content">
                                     <div className="gv-step-top">
                                         <strong className="gv-step-name">2. Điểm Danh Nghỉ Trưa</strong>
-                                        <span className="gv-step-hours">11:20 – 12:00</span>
+                                        <span className="gv-step-hours">{timeCfg.nguStart} – {timeCfg.nguEnd}</span>
                                     </div>
                                     <p className="gv-step-desc">
                                         Giáo viên điểm danh học sinh tại phòng ngủ, ổn định chỗ nằm và chốt sĩ số lên Ban Quản Lý.
@@ -1272,7 +1284,7 @@ export default function GvDashboard() {
                             <div className="gv-rule-item">
                                 <div className="gv-rule-badge orange">1. Ăn Trưa</div>
                                 <div className="gv-rule-detail">
-                                    <strong>10:55 – 11:30</strong>
+                                    <strong>{timeCfg.anStart} – {timeCfg.anEnd}</strong>
                                     <p>Hệ thống mở cổng điểm danh cho Giáo viên phụ trách ăn trưa. Quét mã QR thẻ học sinh hoặc chọn trạng thái Có mặt / Vắng.</p>
                                 </div>
                             </div>
@@ -1280,7 +1292,7 @@ export default function GvDashboard() {
                             <div className="gv-rule-item">
                                 <div className="gv-rule-badge indigo">2. Điểm Danh Ngủ</div>
                                 <div className="gv-rule-detail">
-                                    <strong>11:20 – 12:00</strong>
+                                    <strong>{timeCfg.nguStart} – {timeCfg.nguEnd}</strong>
                                     <p>Hệ thống mở cổng điểm danh cho Giáo viên phụ trách phòng ngủ. Ổn định chỗ nằm, giữ trật tự và chốt sĩ số lên Ban Quản Lý.</p>
                                 </div>
                             </div>
