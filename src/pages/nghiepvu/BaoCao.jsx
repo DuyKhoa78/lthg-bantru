@@ -8,6 +8,7 @@ import { formatLopList, getSortNames, sortStudentsForRoom, splitStudentsByTeache
 import '../../styles/admin.css';
 import './BaoCao.css';
 import BaoCaoTongHopBanTruModal from '../../components/BaoCaoTongHopBanTruModal';
+import ThongKeSiSoThangPanel from '../../components/ThongKeSiSoThangPanel';
 
 Chart.register(ArcElement, BarElement, LineElement, CategoryScale, LinearScale, PointElement, Tooltip, Legend, Filler);
 
@@ -69,6 +70,7 @@ export default function BaoCao() {
     const [tcData, setTcData] = useState([]);
     const [tcSummary, setTcSummary] = useState(null);
     const [tcIsKhoa, setTcIsKhoa] = useState(false);
+    const [tcChuaChotError, setTcChuaChotError] = useState(null);
     const [tcLoading, setTcLoading] = useState(false);
     const [tcSearch, setTcSearch] = useState('');
     const [showThuTienModal, setShowThuTienModal] = useState(false);
@@ -91,6 +93,7 @@ export default function BaoCao() {
     const [denNgayHS, setDenNgayHS] = useState(today);
     const [lopFilter, setLopFilter] = useState('');
     const [hsData, setHsData] = useState([]);
+    const [hsChuaChotError, setHsChuaChotError] = useState(null);
     const [loadingHS, setLoadingHS] = useState(true);
     const [hsPage, setHsPage] = useState(0);
     const HS_PER_PAGE = 50;
@@ -240,6 +243,7 @@ export default function BaoCao() {
                 setTcData(res.data.data || []);
                 setTcSummary(res.data.summary || null);
                 setTcIsKhoa(Boolean(res.data.is_khoa));
+                setTcChuaChotError(res.data.chua_chot_error || null);
             }
         } catch (err) {
             console.error('Lỗi tải sổ thu tiền:', err);
@@ -361,7 +365,11 @@ export default function BaoCao() {
         const ctrl = new AbortController();
         api.get(`/api/baocao/diemdanh/?tu_ngay=${tuNgayHS}&den_ngay=${denNgayHS}&lop=${lopFilter}`, { signal: ctrl.signal })
             .then(res => {
-                if (res.data?.ok) { setHsData(res.data.data || []); setHsPage(0); }
+                if (res.data?.ok) {
+                    setHsData(res.data.data || []);
+                    setHsChuaChotError(res.data.chua_chot_error || null);
+                    setHsPage(0);
+                }
             })
             .catch(err => { if (err?.name !== 'CanceledError') console.error(err); })
             .finally(() => setLoadingHS(false));
@@ -1387,7 +1395,7 @@ body { font-family:'Times New Roman',Times,serif; font-size:8pt; color:#000; bac
             w.document.write(`<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Báo cáo điểm danh ăn tháng ${so_thang}/${so_nam}</title><style>${css}</style></head><body>${htmlPagesStr}<script>window.onload=function(){setTimeout(window.print,400);}</script></body></html>`);
             w.document.close();
             setShowExportAnModal(false);
-        } catch (err) { alert('Lỗi: ' + err.message); }
+        } catch (err) { alert(err.response?.data?.error || ('Lỗi: ' + err.message)); }
         finally { setExportingAn(false); }
     };
 
@@ -1478,7 +1486,7 @@ body { font-family:'Times New Roman',Times,serif; font-size:8pt; color:#000; bac
             });
             XLSX.writeFile(wb, `BaoCao_DiemDanhAn_Thang${so_thang}_${so_nam}.xlsx`);
             setShowExportAnModal(false);
-        } catch (err) { alert('Lỗi: ' + err.message); }
+        } catch (err) { alert(err.response?.data?.error || ('Lỗi: ' + err.message)); }
         finally { setExportingAn(false); }
     };
 
@@ -1673,7 +1681,7 @@ body { font-family:'Times New Roman',Times,serif; font-size:8pt; color:#000; bac
             win.document.write(`<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Báo cáo điểm danh Ngủ tháng ${so_thang}/${so_nam}</title><style>${css}</style></head><body>${htmlPagesStr}<script>window.onload=function(){setTimeout(window.print,400);}</script></body></html>`);
             win.document.close();
             setShowExportNguModal(false);
-        } catch (err) { alert('Lỗi: ' + err.message); }
+        } catch (err) { alert(err.response?.data?.error || ('Lỗi: ' + err.message)); }
         finally { setExportingNgu(false); }
     };
 
@@ -1759,7 +1767,7 @@ body { font-family:'Times New Roman',Times,serif; font-size:8pt; color:#000; bac
             });
             XLSX.writeFile(wb, `BaoCao_DiemDanhNgu_Thang${so_thang}_${so_nam}.xlsx`);
             setShowExportNguModal(false);
-        } catch (err) { alert('Lỗi: ' + err.message); }
+        } catch (err) { alert(err.response?.data?.error || ('Lỗi: ' + err.message)); }
         finally { setExportingNgu(false); }
     };
 
@@ -2038,7 +2046,7 @@ ${htmlPages}
             if (!w) { alert('Trình duyệt chặn popup!'); return; }
             w.document.write(html); w.document.close();
             setShowSpecialModal(false);
-        } catch (err) { alert('Lỗi: ' + err.message); }
+        } catch (err) { alert(err.response?.data?.error || ('Lỗi: ' + err.message)); }
         finally { setExportingSpecial(false); }
     };
 
@@ -3608,6 +3616,9 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                 <button className={`bc-main-tab${activeTab === 'panel-hs' ? ' active' : ''}`} onClick={() => setActiveTab('panel-hs')}>
                     <i className="fas fa-users"></i> Thống kê Học sinh
                 </button>
+                <button className={`bc-main-tab${activeTab === 'panel-siso-thang' ? ' active' : ''}`} onClick={() => setActiveTab('panel-siso-thang')}>
+                    <i className="fas fa-user-graduate"></i> Sĩ số HS từng tháng
+                </button>
                 {canExportGV && (
                 <button className={`bc-main-tab${activeTab === 'panel-gv' ? ' active' : ''}`} onClick={() => setActiveTab('panel-gv')}>
                     <i className="fas fa-chalkboard-teacher"></i> Thống kê Trực Giáo viên
@@ -3619,6 +3630,11 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                 </button>
                 )}
             </div>
+
+            {/* PANEL SĨ SỐ HỌC SINH TỪNG THÁNG (TÍNH VÀO NGÀY CUỐI THÁNG) */}
+            {activeTab === 'panel-siso-thang' && (
+                <ThongKeSiSoThangPanel user={user} />
+            )}
 
             {/* PANEL HỌC SINH */}
             {activeTab === 'panel-hs' && (
@@ -3666,6 +3682,14 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                         </div>
                         {canExportHS && (
                         <div style={{ marginLeft: 'auto', display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+                            <button
+                                className="btn btn-primary btn-sm"
+                                style={{ background: '#2563eb', borderColor: '#2563eb', fontWeight: 700, fontSize: '0.82rem', padding: '6px 11px', borderRadius: 8, whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6, boxShadow: '0 1px 2px rgba(37,99,235,0.2)' }}
+                                onClick={() => setActiveTab('panel-siso-thang')}
+                                title="Bảng thống kê số học sinh bán trú từng tháng (tính vào ngày cuối tháng)"
+                            >
+                                <i className="fas fa-user-graduate"></i> Sĩ số từng tháng
+                            </button>
                             <button
                                 className="btn btn-primary btn-sm"
                                 style={{ background: '#ea580c', borderColor: '#ea580c', fontWeight: 600, fontSize: '0.82rem', padding: '6px 11px', borderRadius: 8, whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6, boxShadow: '0 1px 2px rgba(234,88,12,0.15)' }}
@@ -3766,6 +3790,24 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                         )}
                         {loadingHS && <span style={{ color: 'var(--primary)' }}><i className="fas fa-spinner fa-spin"></i> Đang tải...</span>}
                     </div>
+
+                    {/* Cảnh báo chưa chốt điểm danh */}
+                    {hsChuaChotError && (
+                        <div style={{ background: '#fef2f2', border: '1.5px solid #fecaca', borderRadius: 12, padding: '14px 18px', marginBottom: 16, color: '#991b1b' }}>
+                            <div style={{ fontWeight: 800, fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                                <i className="fas fa-lock" style={{ color: '#dc2626' }}></i>
+                                <span>CHƯA CHỐT ĐIỂM DANH ĐẦY ĐỦ (HỆ THỐNG TỰ CHỐT TÍNH LÀ CHƯA CHỐT)</span>
+                            </div>
+                            <div style={{ fontSize: '0.85rem', whiteSpace: 'pre-line', lineHeight: 1.55, color: '#7f1d1d' }}>
+                                {hsChuaChotError}
+                            </div>
+                            <div style={{ marginTop: 10 }}>
+                                <Link to="/giam-sat-chot" className="btn btn-outline btn-sm" style={{ background: '#fff', borderColor: '#fca5a5', color: '#b91c1c', fontWeight: 700 }}>
+                                    <i className="fas fa-tasks"></i> Mở trang Giám sát &amp; Xác nhận chốt điểm danh
+                                </Link>
+                            </div>
+                        </div>
+                    )}
 
                     {/* Stat cards */}
                     <div className="bc-metrics-grid">
@@ -4609,6 +4651,22 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                     </div>
 
                     {/* Lock alert notice */}
+                    {tcChuaChotError && (
+                        <div style={{ background: '#fef2f2', border: '1.5px solid #fecaca', borderRadius: 10, padding: '14px 18px', marginBottom: 16, color: '#991b1b' }}>
+                            <div style={{ fontWeight: 800, fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                                <i className="fas fa-exclamation-triangle" style={{ color: '#dc2626' }}></i>
+                                <span>CHƯA CHỐT ĐIỂM DANH ĐẦY ĐỦ — KHÔNG THỂ TÍNH TIỀN / THU TIỀN HỌC SINH</span>
+                            </div>
+                            <div style={{ fontSize: '0.85rem', whiteSpace: 'pre-line', lineHeight: 1.55, color: '#7f1d1d' }}>
+                                {tcChuaChotError}
+                            </div>
+                            <div style={{ marginTop: 10 }}>
+                                <Link to="/giam-sat-chot" className="btn btn-outline btn-sm" style={{ background: '#fff', borderColor: '#fca5a5', color: '#b91c1c', fontWeight: 700 }}>
+                                    <i className="fas fa-tasks"></i> Đi tới Giám sát chốt điểm danh
+                                </Link>
+                            </div>
+                        </div>
+                    )}
                     {tcIsKhoa && (
                         <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '10px 16px', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 10, color: '#991b1b', fontSize: '0.9rem' }}>
                             <i className="fas fa-lock" style={{ fontSize: '1.1rem' }}></i>
@@ -5164,7 +5222,19 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                                 </div>
                             </div>
 
-                            {thLopData && (
+                            {thLopData?.chua_chot_error && (
+                                <div style={{ background: '#fef2f2', border: '1.5px solid #fecaca', borderRadius: 12, padding: '12px 16px', color: '#991b1b' }}>
+                                    <div style={{ fontWeight: 800, fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                                        <i className="fas fa-lock" style={{ color: '#dc2626' }}></i>
+                                        <span>CHƯA CHỐT ĐIỂM DANH ĐẦY ĐỦ — CHƯA THỂ TÍNH TIỀN HỌC SINH</span>
+                                    </div>
+                                    <div style={{ fontSize: '0.82rem', whiteSpace: 'pre-line', lineHeight: 1.5, color: '#7f1d1d' }}>
+                                        {thLopData.chua_chot_error}
+                                    </div>
+                                </div>
+                            )}
+
+                            {thLopData && !thLopData.chua_chot_error && (
                                 <div style={{ background: 'linear-gradient(135deg, #f0fdf4, #ecfdf5)', border: '1px solid #bbf7d0', borderRadius: 12, padding: '12px 16px' }}>
                                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, textAlign: 'center' }}>
                                         <div style={{ background: '#fff', padding: '8px 10px', borderRadius: 8, border: '1px solid #e2e8f0' }}>
@@ -5196,10 +5266,10 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                         </div>
                         <div className="export-modal-footer" style={{ padding: '14px 22px', background: '#f8fafc', borderTop: '1px solid #f1f5f9' }}>
                             <button className="btn btn-outline" onClick={() => setShowTongHopLopModal(false)} style={{ borderRadius: 8, height: 40, padding: '0 18px', fontWeight: 600 }}>Hủy</button>
-                            <button className="btn btn-success" onClick={exportThLopExcel} disabled={!thLopData || loadingThLop} style={{ background: '#10b981', borderColor: '#10b981', borderRadius: 8, height: 40, padding: '0 20px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <button className="btn btn-success" onClick={exportThLopExcel} disabled={!thLopData || Boolean(thLopData?.chua_chot_error) || loadingThLop} style={{ background: '#10b981', borderColor: '#10b981', borderRadius: 8, height: 40, padding: '0 20px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                                 <i className="fas fa-file-excel"></i> Xuất Excel
                             </button>
-                            <button className="btn btn-primary" onClick={() => { exportThLopPDF(); }} disabled={!thLopData || loadingThLop} style={{ background: '#ef4444', borderColor: '#ef4444', borderRadius: 8, height: 40, padding: '0 20px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <button className="btn btn-primary" onClick={() => { exportThLopPDF(); }} disabled={!thLopData || Boolean(thLopData?.chua_chot_error) || loadingThLop} style={{ background: '#ef4444', borderColor: '#ef4444', borderRadius: 8, height: 40, padding: '0 20px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                                 <i className="fas fa-file-pdf"></i> Xuất PDF
                             </button>
                         </div>
@@ -5335,6 +5405,18 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                                     </select>
                                 </div>
                             </div>
+
+                            {hsVangData?.chua_chot_error && (
+                                <div style={{ background: '#fef2f2', border: '1.5px solid #fecaca', borderRadius: 10, padding: '12px 16px', marginBottom: 12, color: '#991b1b' }}>
+                                    <div style={{ fontWeight: 800, fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                                        <i className="fas fa-lock" style={{ color: '#dc2626' }}></i>
+                                        <span>CHƯA CHỐT ĐIỂM DANH ĐẦY ĐỦ — KHÔNG THỂ IN DANH SÁCH HỌC SINH</span>
+                                    </div>
+                                    <div style={{ fontSize: '0.82rem', whiteSpace: 'pre-line', lineHeight: 1.5, color: '#7f1d1d' }}>
+                                        {hsVangData.chua_chot_error}
+                                    </div>
+                                </div>
+                            )}
 
                             {/* Vùng bảng xem trước (Tách Ăn và Ngủ riêng) */}
                             <div className="export-modal-group" style={{ margin: 0 }}>
@@ -5603,6 +5685,18 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                                     Khoảng thời gian: từ <strong>{formatDateDMY(suatAnTuNgay)}</strong> đến <strong>{formatDateDMY(suatAnDenNgay)}</strong>.
                                 </div>
                             </div>
+
+                            {suatAnData?.chua_chot_error && (
+                                <div style={{ background: '#fef2f2', border: '1.5px solid #fecaca', borderRadius: 10, padding: '12px 16px', marginBottom: 14, color: '#991b1b' }}>
+                                    <div style={{ fontWeight: 800, fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                                        <i className="fas fa-lock" style={{ color: '#dc2626' }}></i>
+                                        <span>CHƯA CHỐT ĐIỂM DANH ĐẦY ĐỦ — CHƯA THỂ THỐNG KÊ / ĐỐI SOÁT SUẤT ĂN THÁNG</span>
+                                    </div>
+                                    <div style={{ fontSize: '0.82rem', whiteSpace: 'pre-line', lineHeight: 1.5, color: '#7f1d1d' }}>
+                                        {suatAnData.chua_chot_error}
+                                    </div>
+                                </div>
+                            )}
 
                             {/* Thống kê tóm tắt nhanh */}
                             {suatAnData && (

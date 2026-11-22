@@ -354,8 +354,8 @@ export default function BaoCaoTrucModal({
                                     <small>
                                         Lúc {new Date(thoiGianBaoCao).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} ngày {new Date(thoiGianBaoCao).toLocaleDateString('vi-VN')}
                                         {isQuaGio && !isAdminOverride
-                                            ? ` • Đã hết thời hạn cập nhật (sau ${khungGio?.gio_dong || (isCaNgu ? '12:45' : '11:45')})`
-                                            : ` • Thầy/Cô có thể chỉnh sửa và cập nhật lại trước ${khungGio?.gio_dong || (isCaNgu ? '12:45' : '11:45')}`}
+                                            ? ` • Đã hết thời hạn cập nhật (sau ${khungGio?.gio_dong || (isCaNgu ? '12:05' : '11:35')})`
+                                            : ` • Thầy/Cô có thể chỉnh sửa và cập nhật lại trước ${khungGio?.gio_dong || (isCaNgu ? '12:05' : '11:35')}`}
                                     </small>
                                 )}
                             </div>
@@ -816,20 +816,6 @@ export default function BaoCaoTrucModal({
                                 </>
                             )}
                         </button>
-
-                        {/* Google Form fallback */}
-                        <div className="bct-google-form-fallback">
-                            <span>Gửi qua: </span>
-                            <a
-                                href={linkGoogleForm || 'https://forms.gle/6B4GC5aG1KyEuQTaA'}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="bct-gform-link"
-                            >
-                                <i className="fab fa-google"></i> Google Form dự phòng
-                                <i className="fas fa-external-link-alt bct-external-icon"></i>
-                            </a>
-                        </div>
                     </div>
                 </form>
             </div>

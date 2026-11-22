@@ -281,14 +281,11 @@ export default function GiaoVien() {
             <span>Quản lý giáo viên</span>
           </div>
           <h2><i className="fas fa-chalkboard-teacher" style={{ color: 'var(--primary)' }}></i> Quản lý Giáo viên</h2>
-          <p>Mỗi giáo viên có một <strong>Mã Form (5 ký tự)</strong> riêng để tự động xác thực khi gửi báo cáo trực Google Form.</p>
+          <p>Quản lý danh sách, thông tin liên hệ, nhiệm vụ và lịch rảnh trực bán trú của giáo viên.</p>
         </div>
         <div className="page-header-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {user?.is_admin || user?.is_superuser ? (
             <>
-              <button className="btn btn-outline" onClick={handleExportCodes} title="Xuất danh sách GV kèm mã bảo mật 5 ký tự">
-                <i className="fas fa-file-export"></i> Xuất mã GV
-              </button>
               <button className="btn btn-outline" onClick={() => setModal('import')} title="Tải danh sách GV từ file CSV">
                 <i className="fas fa-file-import"></i> Nhập file CSV
               </button>
@@ -325,14 +322,14 @@ export default function GiaoVien() {
           <table className="data-table">
             <thead>
               <tr>
-                <th>#</th><th>Họ tên</th><th>Mã Form (5 ký tự)</th><th>Giới tính</th><th>Nhiệm vụ</th>
+                <th>#</th><th>Họ tên</th><th>Giới tính</th><th>Nhiệm vụ</th>
                 <th>Trạng thái</th><th>Ca tháng</th><th>Lịch rảnh (T2–T6)</th>
                 {(user?.is_admin || user?.is_superuser) && <th style={{ textAlign: 'center' }}>Thao tác</th>}
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan="9" style={{ textAlign: 'center', padding: '40px' }}><i className="fas fa-spinner fa-spin"></i> Đang tải...</td></tr>
+                <tr><td colSpan="8" style={{ textAlign: 'center', padding: '40px' }}><i className="fas fa-spinner fa-spin"></i> Đang tải...</td></tr>
               ) : filtered.map((gv, idx) => (
                 <tr key={gv.id}>
                   <td>{idx + 1}</td>
@@ -344,32 +341,6 @@ export default function GiaoVien() {
                       {gv.so_tai_khoan ? <span style={{ color: '#0284c7', marginLeft: gv.so_dien_thoai ? 8 : 0, fontWeight: 500 }}><i className="fas fa-credit-card" style={{ fontSize: '0.68rem', marginRight: 3 }}></i>STK: {gv.so_tai_khoan}</span> : null}
                       {!gv.so_dien_thoai && !gv.so_tai_khoan && '—'}
                     </small>
-                  </td>
-                  <td>
-                    {gv.ma_bao_mat ? (
-                      <div className="gv-code-badge" title="Mã bảo mật riêng dùng để điền vào Google Form">
-                        <i className="fas fa-key" style={{ fontSize: '0.7rem' }}></i>
-                        <span>{gv.ma_bao_mat}</span>
-                        <button
-                          className="gv-code-btn"
-                          onClick={() => handleCopyCode(gv)}
-                          title="Sao chép mã"
-                        >
-                          <i className={`fas ${copiedCodeId === gv.id ? 'fa-check text-success' : 'fa-copy'}`}></i>
-                        </button>
-                        {(user?.is_admin || user?.is_superuser) && (
-                          <button
-                            className="gv-code-reset-btn"
-                            onClick={() => handleResetCode(gv)}
-                            title="Cấp lại mã mới ngẫu nhiên"
-                          >
-                            <i className="fas fa-redo-alt"></i>
-                          </button>
-                        )}
-                      </div>
-                    ) : (
-                      <span style={{ color: '#94a3b8' }}>Chưa có</span>
-                    )}
                   </td>
                   <td><span className={`badge ${gv.gioi_tinh === 0 ? 'badge-info' : 'badge-warning'}`}>{gv.gioi_tinh === 0 ? 'Nam' : 'Nữ'}</span></td>
                   <td><span className={`badge ${gv.nhiem_vu === 1 ? 'badge-success' : 'badge-primary'}`}>{gv.nhiem_vu === 1 ? 'Giám sát' : 'Điểm danh'}</span></td>
@@ -387,7 +358,7 @@ export default function GiaoVien() {
                 </tr>
               ))}
               {!loading && filtered.length === 0 && (
-                <tr><td colSpan="9" style={{ textAlign: 'center', padding: '40px', color: '#94a3b8' }}>Không có dữ liệu</td></tr>
+                <tr><td colSpan="8" style={{ textAlign: 'center', padding: '40px', color: '#94a3b8' }}>Không có dữ liệu</td></tr>
               )}
             </tbody>
           </table>
@@ -430,38 +401,6 @@ export default function GiaoVien() {
                   <option value={0}>Điểm danh (ĐD)</option>
                   <option value={1}>Giám sát (GS)</option>
                 </select>
-              </div>
-
-              <div className="form-group">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                  <label className="form-label" style={{ marginBottom: 0 }}>Mã Form Báo Cáo (5 ký tự)</label>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-outline"
-                    onClick={generateUniqueClientCode}
-                    style={{ fontSize: '0.75rem', padding: '2px 8px', borderRadius: 4 }}
-                    title="Sinh ngẫu nhiên một mã 5 ký tự duy nhất (chưa ai dùng)"
-                  >
-                    <i className="fas fa-random" style={{ marginRight: 4 }}></i> Sinh mã mới
-                  </button>
-                </div>
-                <input
-                  className="form-control"
-                  maxLength={5}
-                  style={{
-                    fontWeight: 700,
-                    letterSpacing: 2,
-                    textTransform: 'uppercase',
-                    maxWidth: 180,
-                    borderColor: codeStatus.type === 'error' ? '#ef4444' : codeStatus.type === 'success' ? '#10b981' : undefined
-                  }}
-                  value={form.ma_bao_mat || ''}
-                  onChange={(e) => setForm({ ...form, ma_bao_mat: e.target.value.toUpperCase().slice(0, 5) })}
-                  placeholder={modal === 'add' ? 'Tự động sinh duy nhất' : 'VD: GV84B'}
-                />
-                <div style={{ marginTop: 4, fontSize: '0.8rem' }}>
-                  {codeStatus.message}
-                </div>
               </div>
 
               <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10 }}>

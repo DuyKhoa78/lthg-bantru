@@ -51,9 +51,49 @@ export default function GvDashboard() {
         is_giam_sat: false,
     });
 
+    // Cấu hình giờ điểm danh & giờ báo cáo động từ server
+    // (Báo cáo ăn: 11:20 -> kết thúc điểm danh ăn + 5p; Báo cáo ngủ: 11:40 -> kết thúc điểm danh ngủ + 5p)
+    const timeCfg = useMemo(() => {
+        const minsToHHMM = (mins) => {
+            const clamped = Math.max(0, Math.min(1439, Math.round(mins)));
+            const h = Math.floor(clamped / 60);
+            const m = clamped % 60;
+            return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+        };
+        const cfg = dutyData?.khung_gio_cau_hinh;
+        const anStartMins = cfg?.an_start_mins ?? 655;
+        const anEndMins = cfg?.an_end_mins ?? 690;
+        const bcAnStartMins = cfg?.bc_an_start_mins ?? (anEndMins < 680 ? anStartMins : 680);
+        const bcAnEndMins = cfg?.bc_an_end_mins ?? Math.min(1439, anEndMins + 5);
+
+        const nguStartMins = cfg?.ngu_start_mins ?? 680;
+        const nguEndMins = cfg?.ngu_end_mins ?? 720;
+        const bcNguStartMins = cfg?.bc_ngu_start_mins ?? (nguEndMins < 700 ? nguStartMins : 700);
+        const bcNguEndMins = cfg?.bc_ngu_end_mins ?? Math.min(1439, nguEndMins + 5);
+
+        return {
+            anStart: cfg?.an_start || minsToHHMM(anStartMins),
+            anEnd: cfg?.an_end || minsToHHMM(anEndMins),
+            anStartMins,
+            anEndMins,
+            bcAnStart: cfg?.bc_an_start || minsToHHMM(bcAnStartMins),
+            bcAnEnd: cfg?.bc_an_end || minsToHHMM(bcAnEndMins),
+            bcAnStartMins,
+            bcAnEndMins,
+            nguStart: cfg?.ngu_start || minsToHHMM(nguStartMins),
+            nguEnd: cfg?.ngu_end || minsToHHMM(nguEndMins),
+            nguStartMins,
+            nguEndMins,
+            bcNguStart: cfg?.bc_ngu_start || minsToHHMM(bcNguStartMins),
+            bcNguEnd: cfg?.bc_ngu_end || minsToHHMM(bcNguEndMins),
+            bcNguStartMins,
+            bcNguEndMins,
+        };
+    }, [dutyData]);
+
     // Hàm kiểm tra điều kiện mở Báo Cáo thời gian thực (real-time):
     // 1. Phải chốt điểm danh (trang_thai_chot === 'da_chot' || da_diem_danh || is_chot)
-    // 2. Phải trong khung giờ quy định (Ăn: 11h15 - 11h45, Ngủ: 11h35 - 12h45)
+    // 2. Phải trong khung giờ quy định (mở trước khi kết thúc điểm danh 5 phút, kéo dài thêm 5 phút)
     const checkCanReport = useCallback((loaiTruc, roomCodes = []) => {
         const isAdmin = user?.role === 'admin' || user?.role === 'quan_ly' || user?.is_superuser;
 
@@ -62,10 +102,10 @@ export default function GvDashboard() {
         const curMins = h * 60 + m;
 
         const isAn = loaiTruc === 0 || loaiTruc === 2;
-        const startMins = isAn ? 675 : 695; // 11:15 or 11:35
-        const endMins = isAn ? 705 : 765;   // 11:45 or 12:45
-        const startStr = isAn ? '11:15' : '11:35';
-        const endStr = isAn ? '11:45' : '12:45';
+        const startMins = isAn ? timeCfg.bcAnStartMins : timeCfg.bcNguStartMins;
+        const endMins = isAn ? timeCfg.bcAnEndMins : timeCfg.bcNguEndMins;
+        const startStr = isAn ? timeCfg.bcAnStart : timeCfg.bcNguStart;
+        const endStr = isAn ? timeCfg.bcAnEnd : timeCfg.bcNguEnd;
         const timeRange = `${startStr} – ${endStr}`;
 
         let timeState = 'trong_gio';
@@ -118,7 +158,7 @@ export default function GvDashboard() {
             minsWait: timeState === 'sap_den' ? (startMins - curMins) : 0,
             gioHienTai: currentTime.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
         };
-    }, [currentTime, dutyData, user]);
+    }, [currentTime, dutyData, user, timeCfg]);
 
     const handleOpenBaoCao = (caTruc, maPhong, ngay, isGiamSat = false, customCheck = null) => {
         const targetRooms = maPhong ? maPhong.split(',').map(s => s.trim()).filter(Boolean) : [];
@@ -174,21 +214,6 @@ export default function GvDashboard() {
         const year = d.getFullYear();
         return `${dow}, ${day}/${month}/${year}`;
     };
-
-    // Cấu hình giờ điểm danh động từ server
-    const timeCfg = useMemo(() => {
-        const cfg = dutyData?.khung_gio_cau_hinh;
-        return {
-            anStart: cfg?.an_start || '10:55',
-            anEnd: cfg?.an_end || '11:30',
-            anStartMins: cfg?.an_start_mins ?? 655,
-            anEndMins: cfg?.an_end_mins ?? 690,
-            nguStart: cfg?.ngu_start || '11:20',
-            nguEnd: cfg?.ngu_end || '12:00',
-            nguStartMins: cfg?.ngu_start_mins ?? 680,
-            nguEndMins: cfg?.ngu_end_mins ?? 720,
-        };
-    }, [dutyData]);
 
     // Kiểm tra giai đoạn thời gian trong ngày để highlight nhịp sinh hoạt bán trú
     const routinePhase = useMemo(() => {
@@ -268,28 +293,29 @@ export default function GvDashboard() {
             const anRoomsStr = anItems.map(i => i.ma_phong_id).join(', ');
             const hasAnDiemDanh = anItems.some(i => i.nhiem_vu === 0);
             const isAnHoTroOnly = !hasAnDiemDanh;
+            const { anStart, anEnd, anStartMins, bcAnStart, bcAnEnd, bcAnStartMins, bcAnEndMins } = timeCfg;
 
-            // 1. Sắp tới giờ điểm danh: 10:30 -> 10:55 (630 -> 655) - chỉ hiện cho GV Điểm danh
-            if (hasAnDiemDanh && curMins >= 630 && curMins < 655) {
+            // 1. Sắp tới giờ điểm danh (trong vòng 25 phút trước giờ mở) - chỉ hiện cho GV Điểm danh
+            if (hasAnDiemDanh && curMins >= Math.max(0, anStartMins - 25) && curMins < anStartMins) {
                 reminders.push({
                     id: 'an_sap_diemdanh',
                     type: 'info',
                     icon: 'fas fa-bell',
-                    title: 'Sắp tới giờ điểm danh Ca Ăn (10:55 – 11:30)',
-                    content: `Còn ${655 - curMins} phút nữa hệ thống sẽ mở cổng điểm danh cho phòng ${anRoomsStr}. Thầy/Cô chuẩn bị đón học sinh tại nhà ăn!`,
-                    badge: `Mở lúc 10:55 (còn ${655 - curMins}p)`,
+                    title: `Sắp tới giờ điểm danh Ca Ăn (${anStart} – ${anEnd})`,
+                    content: `Còn ${anStartMins - curMins} phút nữa hệ thống sẽ mở cổng điểm danh cho phòng ${anRoomsStr}. Thầy/Cô chuẩn bị đón học sinh tại nhà ăn!`,
+                    badge: `Mở lúc ${anStart} (còn ${anStartMins - curMins}p)`,
                     ca: 0,
                     actionText: null
                 });
             }
-            // 2. Trong giờ điểm danh nhưng chưa đến giờ báo cáo: 10:55 -> 11:15 (655 -> 675) - chỉ hiện cho GV Điểm danh
-            else if (hasAnDiemDanh && curMins >= 655 && curMins < 675) {
+            // 2. Trong giờ điểm danh nhưng chưa đến giờ báo cáo (anStartMins -> bcAnStartMins) - chỉ hiện cho GV Điểm danh
+            else if (hasAnDiemDanh && curMins >= anStartMins && curMins < bcAnStartMins) {
                 if (!anDiemDanhDone) {
                     reminders.push({
                         id: 'an_dang_diemdanh_chua_xong',
                         type: 'warning',
                         icon: 'fas fa-qrcode',
-                        title: 'Đang trong giờ điểm danh Ca Ăn (10:55 – 11:30)',
+                        title: `Đang trong giờ điểm danh Ca Ăn (${anStart} – ${anEnd})`,
                         content: `Thầy/Cô vui lòng thực hiện điểm danh học sinh phòng ${anRoomsStr}. Lưu ý: Phải điểm danh xong mới được gửi báo cáo ca ăn!`,
                         badge: 'Cần điểm danh trước',
                         ca: 0,
@@ -303,16 +329,16 @@ export default function GvDashboard() {
                         type: 'info',
                         icon: 'fas fa-hourglass-half',
                         title: 'Đã điểm danh ca ăn • Chờ mở cổng báo cáo',
-                        content: `Cổng Báo Cáo Ca Ăn sẽ mở lúc 11:15 (còn ${675 - curMins} phút). Thầy/Cô có thể chuẩn bị nội dung nhận xét trước.`,
-                        badge: `Mở báo cáo lúc 11:15`,
+                        content: `Cổng Báo Cáo Ca Ăn sẽ mở lúc ${bcAnStart} (còn ${bcAnStartMins - curMins} phút). Thầy/Cô có thể chuẩn bị nội dung nhận xét trước.`,
+                        badge: `Mở báo cáo lúc ${bcAnStart}`,
                         ca: 0,
                         actionText: null
                     });
                 }
             }
-            // 3. Trong khung giờ báo cáo ca ăn: 11:15 -> 12:00 (675 -> 720)
-            else if (curMins >= 675 && curMins <= 720) {
-                const minsLeft = 720 - curMins;
+            // 3. Trong khung giờ báo cáo ca ăn: bcAnStartMins -> bcAnEndMins
+            else if (curMins >= bcAnStartMins && curMins < bcAnEndMins) {
+                const minsLeft = bcAnEndMins - curMins;
                 if (hasAnDiemDanh && !anDiemDanhDone) {
                     // Chưa điểm danh -> cảnh báo nghiêm ngặt
                     reminders.push({
@@ -320,8 +346,8 @@ export default function GvDashboard() {
                         type: 'danger',
                         icon: 'fas fa-exclamation-triangle',
                         title: 'Chưa điểm danh • Không thể gửi Báo Cáo Ca Ăn!',
-                        content: `Cổng báo cáo ca ăn đang mở (đóng lúc 12:00, còn ${minsLeft} phút). Theo quy định, Thầy/Cô PHẢI ĐIỂM DANH XONG mới được gửi báo cáo!`,
-                        badge: `Đóng lúc 12:00 (${minsLeft}p)`,
+                        content: `Cổng báo cáo ca ăn đang mở (đóng lúc ${bcAnEnd}, còn ${minsLeft} phút). Theo quy định, Thầy/Cô PHẢI ĐIỂM DANH XONG mới được gửi báo cáo!`,
+                        badge: `Đóng lúc ${bcAnEnd} (${minsLeft}p)`,
                         ca: 0,
                         actionType: 'diemdanh',
                         path: anItems.length >= 2 ? `/diemdanh-an?ngay=${dutyData.today}&gop=1` : `/diemdanh-an?ngay=${dutyData.today}&phong=${anItems[0]?.ma_phong_id}`,
@@ -329,13 +355,13 @@ export default function GvDashboard() {
                     });
                 } else if (!anBaoCaoDone) {
                     // Đã điểm danh (hoặc GV Hỗ trợ) nhưng chưa gửi báo cáo
-                    const isUrgent = minsLeft <= 15;
+                    const isUrgent = minsLeft <= 5;
                     reminders.push({
                         id: 'an_can_gui_baocao',
                         type: isUrgent ? 'danger-pulse' : 'warning-pulse',
                         icon: isUrgent ? 'fas fa-exclamation-circle' : 'fas fa-paper-plane',
-                        title: isUrgent ? `🚨 SẮP HẾT HẠN BÁO CÁO CA ĂN! (Đóng lúc 12:00)` : `🔔 Đang trong khung giờ Báo Cáo ${isAnHoTroOnly ? 'Giám Sát & VSATTP' : 'Ca Ăn'} (11:15 – 12:00)`,
-                        content: `Còn ${minsLeft} phút để gửi báo cáo ${isAnHoTroOnly ? 'vệ sinh ATTP & giám sát ăn' : 'ca ăn'} lên Ban Quản Lý. Sau 12:00 hệ thống sẽ khóa và không thể gửi báo cáo!`,
+                        title: isUrgent ? `🚨 SẮP HẾT HẠN BÁO CÁO CA ĂN! (Đóng lúc ${bcAnEnd})` : `🔔 Đang trong khung giờ Báo Cáo ${isAnHoTroOnly ? 'Giám Sát & VSATTP' : 'Ca Ăn'} (${bcAnStart} – ${bcAnEnd})`,
+                        content: `Còn ${minsLeft} phút để gửi báo cáo ${isAnHoTroOnly ? 'vệ sinh ATTP & giám sát ăn' : 'ca ăn'} lên Ban Quản Lý. Sau ${bcAnEnd} hệ thống sẽ khóa và không thể gửi báo cáo!`,
                         badge: `Còn ${minsLeft} phút`,
                         ca: isAnHoTroOnly ? 2 : 0,
                         actionType: 'baocao',
@@ -343,14 +369,14 @@ export default function GvDashboard() {
                         actionText: isAnHoTroOnly ? 'Gửi báo cáo Giám sát & VSATTP' : 'Gửi báo cáo ca ăn ngay'
                     });
                 } else {
-                    // Đã báo cáo rồi -> thông báo có thể chỉnh sửa/cập nhật trước 12:00
+                    // Đã báo cáo rồi -> thông báo có thể chỉnh sửa/cập nhật trước bcAnEnd
                     reminders.push({
                         id: 'an_da_baocao',
                         type: 'success',
                         icon: 'fas fa-check-circle',
                         title: `✓ Đã gửi Báo Cáo ${isAnHoTroOnly ? 'Giám Sát & VSATTP' : 'Ca Ăn'} thành công`,
-                        content: `Thầy/Cô có thể chỉnh sửa và cập nhật lại thông tin báo cáo nếu cần (cổng đóng lúc 12:00, còn ${minsLeft} phút).`,
-                        badge: `Có thể cập nhật đến 12:00`,
+                        content: `Thầy/Cô có thể chỉnh sửa và cập nhật lại thông tin báo cáo nếu cần (cổng đóng lúc ${bcAnEnd}, còn ${minsLeft} phút).`,
+                        badge: `Có thể cập nhật đến ${bcAnEnd}`,
                         ca: isAnHoTroOnly ? 2 : 0,
                         actionType: 'baocao',
                         actionTarget: { ca: isAnHoTroOnly ? 2 : 0, phong: anRoomsStr, isGiamSat: isAnHoTroOnly },
@@ -358,15 +384,15 @@ export default function GvDashboard() {
                     });
                 }
             }
-            // 4. Đã qua giờ ca ăn: > 12:00 (720)
-            else if (curMins > 720 && curMins < 840) {
+            // 4. Đã qua giờ ca ăn: >= bcAnEndMins
+            else if (curMins >= bcAnEndMins && curMins < bcAnEndMins + 120) {
                 if (!anBaoCaoDone) {
                     reminders.push({
                         id: 'an_qua_gio_chua_baocao',
                         type: 'neutral',
                         icon: 'fas fa-lock',
-                        title: 'Đã hết thời gian Báo Cáo Ca Ăn (đã đóng lúc 12:00)',
-                        content: 'Sau 12:00 hệ thống đã khóa tiếp nhận báo cáo ca ăn. Mọi cập nhật cần liên hệ trực tiếp BQL.',
+                        title: `Đã hết thời gian Báo Cáo Ca Ăn (đã đóng lúc ${bcAnEnd})`,
+                        content: `Sau ${bcAnEnd} hệ thống đã khóa tiếp nhận báo cáo ca ăn. Mọi cập nhật cần liên hệ trực tiếp BQL.`,
                         badge: 'Đã khóa cổng',
                         ca: 0,
                         actionText: null
@@ -378,27 +404,28 @@ export default function GvDashboard() {
         // ════════════ CA NGỦ ════════════
         if (hasNgu) {
             const nguRoomsStr = nguItems.map(i => i.ma_phong_id).join(', ');
-            // 1. Sắp tới giờ điểm danh: 11:00 -> 11:20 (660 -> 680)
-            if (curMins >= 660 && curMins < 680) {
+            const { nguStart, nguEnd, nguStartMins, bcNguStart, bcNguEnd, bcNguStartMins, bcNguEndMins } = timeCfg;
+            // 1. Sắp tới giờ điểm danh (trong vòng 20 phút trước giờ mở)
+            if (curMins >= Math.max(0, nguStartMins - 20) && curMins < nguStartMins) {
                 reminders.push({
                     id: 'ngu_sap_diemdanh',
                     type: 'info',
                     icon: 'fas fa-bell',
-                    title: 'Sắp tới giờ điểm danh Ca Ngủ (11:20 – 12:00)',
-                    content: `Còn ${680 - curMins} phút nữa hệ thống sẽ mở cổng điểm danh cho phòng ${nguRoomsStr}. Thầy/Cô chuẩn bị nhận phòng ngủ!`,
-                    badge: `Mở lúc 11:20 (còn ${680 - curMins}p)`,
+                    title: `Sắp tới giờ điểm danh Ca Ngủ (${nguStart} – ${nguEnd})`,
+                    content: `Còn ${nguStartMins - curMins} phút nữa hệ thống sẽ mở cổng điểm danh cho phòng ${nguRoomsStr}. Thầy/Cô chuẩn bị nhận phòng ngủ!`,
+                    badge: `Mở lúc ${nguStart} (còn ${nguStartMins - curMins}p)`,
                     ca: 1,
                     actionText: null
                 });
             }
-            // 2. Trong giờ điểm danh nhưng chưa đến giờ báo cáo: 11:20 -> 11:45 (680 -> 705)
-            else if (curMins >= 680 && curMins < 705) {
+            // 2. Trong giờ điểm danh nhưng chưa đến giờ báo cáo: nguStartMins -> bcNguStartMins
+            else if (curMins >= nguStartMins && curMins < bcNguStartMins) {
                 if (!nguDiemDanhDone) {
                     reminders.push({
                         id: 'ngu_dang_diemdanh_chua_xong',
                         type: 'warning',
                         icon: 'fas fa-qrcode',
-                        title: 'Đang trong giờ điểm danh Ca Ngủ (11:20 – 12:00)',
+                        title: `Đang trong giờ điểm danh Ca Ngủ (${nguStart} – ${nguEnd})`,
                         content: `Thầy/Cô vui lòng thực hiện điểm danh học sinh phòng ${nguRoomsStr}. Lưu ý: Phải điểm danh xong mới được báo danh phòng ngủ!`,
                         badge: 'Cần điểm danh trước',
                         ca: 1,
@@ -412,16 +439,16 @@ export default function GvDashboard() {
                         type: 'info',
                         icon: 'fas fa-hourglass-half',
                         title: 'Đã điểm danh phòng ngủ • Chờ mở cổng báo danh',
-                        content: `Cổng Báo Danh Phòng Ngủ sẽ mở lúc 11:45 (còn ${705 - curMins} phút). Thầy/Cô chuẩn bị gửi báo danh lên BQL.`,
-                        badge: `Mở báo danh lúc 11:45`,
+                        content: `Cổng Báo Danh Phòng Ngủ sẽ mở lúc ${bcNguStart} (còn ${bcNguStartMins - curMins} phút). Thầy/Cô chuẩn bị gửi báo danh lên BQL.`,
+                        badge: `Mở báo danh lúc ${bcNguStart}`,
                         ca: 1,
                         actionText: null
                     });
                 }
             }
-            // 3. Trong khung giờ báo danh phòng ngủ: 11:45 -> 13:00 (705 -> 780)
-            else if (curMins >= 705 && curMins <= 780) {
-                const minsLeft = 780 - curMins;
+            // 3. Trong khung giờ báo danh phòng ngủ: bcNguStartMins -> bcNguEndMins
+            else if (curMins >= bcNguStartMins && curMins < bcNguEndMins) {
+                const minsLeft = bcNguEndMins - curMins;
                 if (!nguDiemDanhDone) {
                     // Chưa điểm danh -> cảnh báo nghiêm ngặt
                     reminders.push({
@@ -429,8 +456,8 @@ export default function GvDashboard() {
                         type: 'danger',
                         icon: 'fas fa-exclamation-triangle',
                         title: 'Chưa điểm danh • Không thể báo danh phòng ngủ!',
-                        content: `Cổng báo danh phòng ngủ đang mở (đóng lúc 13:00, còn ${minsLeft} phút). Theo quy định, Thầy/Cô PHẢI ĐIỂM DANH XONG mới được báo danh!`,
-                        badge: `Đóng lúc 13:00 (${minsLeft}p)`,
+                        content: `Cổng báo danh phòng ngủ đang mở (đóng lúc ${bcNguEnd}, còn ${minsLeft} phút). Theo quy định, Thầy/Cô PHẢI ĐIỂM DANH XONG mới được báo danh!`,
+                        badge: `Đóng lúc ${bcNguEnd} (${minsLeft}p)`,
                         ca: 1,
                         actionType: 'diemdanh',
                         path: nguItems.length >= 2 ? `/diemdanh-ngu?ngay=${dutyData.today}&gop=1` : `/diemdanh-ngu?ngay=${dutyData.today}&phong=${nguItems[0]?.ma_phong_id}`,
@@ -438,13 +465,13 @@ export default function GvDashboard() {
                     });
                 } else if (!nguBaoCaoDone) {
                     // Đã điểm danh nhưng chưa gửi báo danh
-                    const isUrgent = minsLeft <= 15;
+                    const isUrgent = minsLeft <= 5;
                     reminders.push({
                         id: 'ngu_can_gui_baocao',
                         type: isUrgent ? 'danger-pulse' : 'warning-pulse',
                         icon: isUrgent ? 'fas fa-exclamation-circle' : 'fas fa-paper-plane',
-                        title: isUrgent ? `🚨 SẮP HẾT HẠN BÁO DANH PHÒNG NGỦ! (Đóng lúc 13:00)` : `🔔 Đang trong khung giờ Báo Danh Phòng Ngủ (11:45 – 13:00)`,
-                        content: `Còn ${minsLeft} phút để gửi báo danh phòng ${nguRoomsStr} lên Ban Quản Lý. Sau 13:00 hệ thống sẽ khóa tiếp nhận!`,
+                        title: isUrgent ? `🚨 SẮP HẾT HẠN BÁO DANH PHÒNG NGỦ! (Đóng lúc ${bcNguEnd})` : `🔔 Đang trong khung giờ Báo Danh Phòng Ngủ (${bcNguStart} – ${bcNguEnd})`,
+                        content: `Còn ${minsLeft} phút để gửi báo danh phòng ${nguRoomsStr} lên Ban Quản Lý. Sau ${bcNguEnd} hệ thống sẽ khóa tiếp nhận!`,
                         badge: `Còn ${minsLeft} phút`,
                         ca: 1,
                         actionType: 'baocao',
@@ -452,14 +479,14 @@ export default function GvDashboard() {
                         actionText: 'Gửi báo danh phòng ngủ ngay'
                     });
                 } else {
-                    // Đã báo cáo rồi -> thông báo có thể chỉnh sửa/cập nhật trước 13:00
+                    // Đã báo cáo rồi -> thông báo có thể chỉnh sửa/cập nhật trước bcNguEnd
                     reminders.push({
                         id: 'ngu_da_baocao',
                         type: 'success',
                         icon: 'fas fa-check-circle',
                         title: '✓ Đã gửi Báo Danh Phòng Ngủ thành công',
-                        content: `Thầy/Cô có thể chỉnh sửa và cập nhật lại thông tin báo danh nếu cần (cổng đóng lúc 13:00, còn ${minsLeft} phút).`,
-                        badge: `Có thể cập nhật đến 13:00`,
+                        content: `Thầy/Cô có thể chỉnh sửa và cập nhật lại thông tin báo danh nếu cần (cổng đóng lúc ${bcNguEnd}, còn ${minsLeft} phút).`,
+                        badge: `Có thể cập nhật đến ${bcNguEnd}`,
                         ca: 1,
                         actionType: 'baocao',
                         actionTarget: { ca: 1, phong: nguRoomsStr },
@@ -467,15 +494,15 @@ export default function GvDashboard() {
                     });
                 }
             }
-            // 4. Đã qua giờ ca ngủ: > 13:00 (780)
-            else if (curMins > 780 && curMins < 870) {
+            // 4. Đã qua giờ ca ngủ: >= bcNguEndMins
+            else if (curMins >= bcNguEndMins && curMins < bcNguEndMins + 120) {
                 if (!nguBaoCaoDone) {
                     reminders.push({
                         id: 'ngu_qua_gio_chua_baocao',
                         type: 'neutral',
                         icon: 'fas fa-lock',
-                        title: 'Đã hết thời gian Báo Danh Phòng Ngủ (đã đóng lúc 13:00)',
-                        content: 'Sau 13:00 hệ thống đã khóa tiếp nhận báo danh phòng ngủ hôm nay. Mọi cập nhật cần liên hệ BQL.',
+                        title: `Đã hết thời gian Báo Danh Phòng Ngủ (đã đóng lúc ${bcNguEnd})`,
+                        content: `Sau ${bcNguEnd} hệ thống đã khóa tiếp nhận báo danh phòng ngủ hôm nay. Mọi cập nhật cần liên hệ BQL.`,
                         badge: 'Đã khóa cổng',
                         ca: 1,
                         actionText: null
@@ -485,7 +512,7 @@ export default function GvDashboard() {
         }
 
         return reminders;
-    }, [currentTime, dutyData]);
+    }, [currentTime, dutyData, timeCfg]);
 
     const userInitial = useMemo(() => {
         const name = user?.fullname || user?.username || 'GV';
@@ -1076,8 +1103,8 @@ export default function GvDashboard() {
                                             >
                                                 <i className={`fas ${expandedShifts[shift.loai_truc] ? 'fa-chevron-up' : 'fa-list-ul'}`}></i>
                                                 <span>
-                                                    {expandedShifts[shift.loai_truc] 
-                                                        ? `Thu gọn danh sách từng phòng (${shift.items.length} phòng)` 
+                                                    {expandedShifts[shift.loai_truc]
+                                                        ? `Thu gọn danh sách từng phòng (${shift.items.length} phòng)`
                                                         : `Hoặc điểm danh riêng từng phòng (${shift.items.length} phòng)`}
                                                 </span>
                                                 <i className={`fas ${expandedShifts[shift.loai_truc] ? 'fa-chevron-up' : 'fa-chevron-down'} toggle-arrow`}></i>
@@ -1414,7 +1441,7 @@ export default function GvDashboard() {
                                         <div className="gv-bm-time-strip">
                                             <div className="time-strip-item">
                                                 <span className="strip-title"><i className="fas fa-calendar-check"></i> Khung giờ:</span>
-                                                <strong className="strip-val">{reportBlockedInfo.check?.timeRange || (reportBlockedInfo.ca_truc === 0 ? '11:15 – 11:45' : '11:35 – 12:45')}</strong>
+                                                <strong className="strip-val">{reportBlockedInfo.check?.timeRange || (reportBlockedInfo.ca_truc === 1 ? `${timeCfg.bcNguStart} – ${timeCfg.bcNguEnd}` : `${timeCfg.bcAnStart} – ${timeCfg.bcAnEnd}`)}</strong>
                                             </div>
                                             <div className="time-strip-item live">
                                                 <span className="strip-title"><span className="pulse-dot"></span> Hiện tại:</span>
@@ -1429,7 +1456,7 @@ export default function GvDashboard() {
                                             {reportBlockedInfo.check?.timeState === 'sap_den' && (
                                                 <p className="gv-bm-step-text time-text">
                                                     ⏳ Cổng báo cáo sẽ mở lúc <strong>{reportBlockedInfo.check?.startStr}</strong>
-                                                    {reportBlockedInfo.check?.minsWait && reportBlockedInfo.check.minsWait <= 120 
+                                                    {reportBlockedInfo.check?.minsWait && reportBlockedInfo.check.minsWait <= 120
                                                         ? ` (còn ${reportBlockedInfo.check.minsWait} phút)`
                                                         : ` (trưa nay)`
                                                     }.

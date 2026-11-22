@@ -1400,12 +1400,14 @@ export default function DiemDanhAn() {
 
         if (dsList.length === 0) return showAlert('Không có học sinh nào trong ngày này!', 'warning');
 
-        // Fetch điểm danh của ngày hiện tại
+        // Fetch điểm danh của ngày hiện tại (kiểm tra ràng buộc chốt điểm danh)
         let ddMap = {};
         try {
-            const r = await api.get(`/api/diemdanh/range/?tu=${date}&den=${date}`);
+            const r = await api.get(`/api/diemdanh/range/?tu=${date}&den=${date}&loai=an`);
             if (r.data?.ok) ddMap = r.data.map;
-        } catch { /* bỏ qua */ }
+        } catch (err) {
+            return showAlert(err.response?.data?.error || 'Chưa chốt điểm danh đầy đủ! Không thể in danh sách học sinh.', 'warning');
+        }
 
         const getSymHTML = (hsId) => {
             const val = ddMap[hsId]?.[date]?.an;
@@ -1646,12 +1648,14 @@ ${htmlPages}
         const tuStr = toISO(allDays[0]);
         const denStr = toISO(allDays[allDays.length - 1]);
 
-        // Fetch dữ liệu điểm danh thực tế
+        // Fetch dữ liệu điểm danh thực tế (kiểm tra ràng buộc chốt điểm danh của tháng & các ngày liên quan)
         let ddMap = {};
         try {
-            const rRes = await api.get(`/api/diemdanh/range/?tu=${tuStr}&den=${denStr}`);
+            const rRes = await api.get(`/api/diemdanh/range/?tu=${tuStr}&den=${denStr}&loai=an&thang=${exportMonth}&nam=${exportYear}`);
             if (rRes.data?.ok) ddMap = rRes.data.map;
-        } catch { /* bỏ qua lỗi */ }
+        } catch (err) {
+            return showAlert(err.response?.data?.error || 'Chưa chốt điểm danh đầy đủ! Không thể xuất danh sách học sinh.', 'warning');
+        }
 
         const getSym = (hsId, day) => {
             const val = ddMap[hsId]?.[toISO(day)]?.an;
@@ -1750,12 +1754,14 @@ ${htmlPages}
         const toISO = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
         const allDaysList = weeksData.flatMap(w => w.days);
 
-        // Fetch dữ liệu điểm danh thực tế
+        // Fetch dữ liệu điểm danh thực tế (kiểm tra ràng buộc chốt điểm danh của tháng & các ngày liên quan)
         let ddMap = {};
         try {
-            const rRes = await api.get(`/api/diemdanh/range/?tu=${toISO(allDaysList[0])}&den=${toISO(allDaysList[allDaysList.length - 1])}`);
+            const rRes = await api.get(`/api/diemdanh/range/?tu=${toISO(allDaysList[0])}&den=${toISO(allDaysList[allDaysList.length - 1])}&loai=an&thang=${exportMonth}&nam=${exportYear}`);
             if (rRes.data?.ok) ddMap = rRes.data.map;
-        } catch { /* bỏ qua lỗi */ }
+        } catch (err) {
+            return showAlert(err.response?.data?.error || 'Chưa chốt điểm danh đầy đủ! Không thể in/xuất danh sách học sinh.', 'warning');
+        }
 
         const getSymHTML = (hsId, day) => {
             const val = ddMap[hsId]?.[toISO(day)]?.an;
@@ -2656,15 +2662,15 @@ ${htmlPagesStr}
                                                 : (isGopMode ? (multiRoomSummary.length > 0 && multiRoomSummary.every(r => r.isChot)) : isDaChot);
                                             const canReport = !isGiaoVien || isGiamSatOnly || isChotDone;
 
-                                            // 1. Kiểm tra đã hết giờ báo cáo ca trực chưa (Ca ăn: 11h45 = 705 phút)
+                                            // 1. Kiểm tra đã hết giờ báo cáo ca trực chưa (Mở trước khi kết thúc điểm danh 5p, kéo dài thêm 5p sau khi kết thúc điểm danh)
                                             const checkIsHetGio = () => {
-                                                if (khungGioBaoCao?.is_het_gio !== undefined) return Boolean(khungGioBaoCao.is_het_gio);
                                                 const vnNow = new Date(Date.now() + 7 * 3600 * 1000);
                                                 const todayStr = vnNow.toISOString().split('T')[0];
                                                 if (date < todayStr) return true;
                                                 if (date > todayStr) return false;
                                                 const curMinutes = vnNow.getUTCHours() * 60 + vnNow.getUTCMinutes();
-                                                return curMinutes >= 705;
+                                                const maxMins = khungGioBaoCao?.end_mins ?? ((khungGioDiemDanh?.end_mins ?? 690) + 5);
+                                                return curMinutes >= maxMins;
                                             };
                                             const isHetGio = checkIsHetGio();
 

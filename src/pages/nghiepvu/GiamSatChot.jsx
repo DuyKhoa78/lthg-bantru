@@ -131,11 +131,41 @@ export default function GiamSatChot() {
         return () => clearInterval(interval);
     }, [autoRefresh, chotDate, chotLoai, fetchChotData]);
 
-    const completedRooms = chotData.filter(r => r.trang_thai_chot === 'da_chot' || r.is_completed);
-    const pendingRooms = chotData.filter(r => r.trang_thai_chot !== 'da_chot' && !r.is_completed);
+    const isOfficialChot = (r) => Boolean((r.trang_thai_chot === 'da_chot' || r.is_completed) && (r.is_gv_chot || r.ten_gv_chot) && !r.is_auto_chot);
+    const completedRooms = chotData.filter(r => isOfficialChot(r));
+    const pendingRooms = chotData.filter(r => !isOfficialChot(r));
 
     const completedCount = completedRooms.length;
     const pendingCount = pendingRooms.length;
+
+    // Hàm xác nhận chốt sổ chính thức (dành cho phòng chưa chốt hoặc Hệ thống tự chốt)
+    const handleXacNhanChot = async (maPhong) => {
+        if (chotDate > today()) {
+            alert('Không thể chốt sổ cho ngày chưa đến trong tương lai.');
+            return;
+        }
+        const confirmMsg = maPhong
+            ? `Xác nhận chốt sổ chính thức cho phòng ${maPhong} ngày ${chotDate}?`
+            : `Xác nhận chốt sổ chính thức cho tất cả ${pendingCount} phòng chưa chốt (hoặc Hệ thống tự chốt) trong ca này ngày ${chotDate}?`;
+        if (!window.confirm(confirmMsg)) return;
+
+        setActionLoading(true);
+        try {
+            const res = await api.post('/api/diemdanh/xac-nhan-chot-nhanh/', {
+                ngay: chotDate,
+                loai_truc: chotLoai,
+                ma_phong_id: maPhong || undefined,
+            });
+            if (res.data?.ok) {
+                alert(res.data.message || 'Đã xác nhận chốt sổ chính thức thành công!');
+                await fetchChotData(chotDate, chotLoai, true);
+            }
+        } catch (err) {
+            alert(err.response?.data?.error || 'Lỗi khi xác nhận chốt sổ');
+        } finally {
+            setActionLoading(false);
+        }
+    };
 
     // Hàm mở chốt phòng (cho phép GV điểm danh hoặc kiểm thử lại)
     const handleMoChot = async (maPhong) => {
@@ -206,7 +236,21 @@ export default function GiamSatChot() {
                         <span>Tự động làm mới (20s)</span>
                     </label>
 
-                    {completedCount > 0 && (
+                    {pendingCount > 0 && chotDate <= today() && (
+                        <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={() => handleXacNhanChot()}
+                            disabled={actionLoading || loading}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, background: '#16a34a', borderColor: '#16a34a' }}
+                            title="Xác nhận chốt sổ chính thức cho tất cả các phòng chưa chốt hoặc Hệ thống tự chốt trong ca này"
+                        >
+                            <i className="fas fa-check-double"></i>
+                            {actionLoading ? 'Đang xử lý...' : `Chốt xác nhận toàn ca (${pendingCount})`}
+                        </button>
+                    )}
+
+                    {(completedCount > 0 || chotData.some(r => r.is_completed)) && (
                         <button
                             type="button"
                             className="btn btn-outline btn-sm"
@@ -414,6 +458,7 @@ export default function GiamSatChot() {
                         <tbody>
                             {chotData.map((r, i) => {
                                 const isCompleted = r.trang_thai_chot === 'da_chot' || r.is_completed;
+                                const isManuallyFinalized = isOfficialChot(r);
 
                                 return (
                                     <tr key={r.ma_phong}>
@@ -445,21 +490,21 @@ export default function GiamSatChot() {
                                         <td>
                                             {isCompleted ? (
                                                 <div>
-                                                    {r.is_gv_chot || r.ten_gv_chot ? (
+                                                    {isManuallyFinalized ? (
                                                         <span style={{ background: '#ecfdf5', color: '#065f46', border: '1px solid #a7f3d0', padding: '3px 8px', borderRadius: 6, fontSize: '0.78rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                                                             <i className="fas fa-check-circle"></i> ĐÃ HOÀN THÀNH (GV CHỐT)
                                                         </span>
                                                     ) : (
                                                         <span style={{ background: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca', padding: '3px 8px', borderRadius: 6, fontSize: '0.78rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                                            <i className="fas fa-exclamation-circle" style={{ color: '#ef4444' }}></i> HỆ THỐNG TỰ CHỐT
+                                                            <i className="fas fa-exclamation-circle" style={{ color: '#ef4444' }}></i> HỆ THỐNG TỰ CHỐT (CHƯA CHỐT)
                                                         </span>
                                                     )}
                                                     {r.thoi_gian_chot && (
                                                         <div style={{ fontSize: '0.72rem', color: '#475569', marginTop: 3 }}>
-                                                            {r.ten_gv_chot ? (
+                                                            {r.ten_gv_chot && !r.is_auto_chot ? (
                                                                 <span><i className="fas fa-user-check" style={{ color: '#16a34a', marginRight: 3 }}></i> GV <strong>{r.ten_gv_chot}</strong> chốt lúc {new Date(r.thoi_gian_chot).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>
                                                             ) : (
-                                                                <span style={{ color: '#b91c1c' }}><i className="fas fa-robot" style={{ color: '#ef4444', marginRight: 3 }}></i> Hệ thống tự gom lúc {new Date(r.thoi_gian_chot).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>
+                                                                <span style={{ color: '#b91c1c' }}><i className="fas fa-robot" style={{ color: '#ef4444', marginRight: 3 }}></i> Hệ thống tự gom lúc {new Date(r.thoi_gian_chot).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} (Chưa chốt chính thức)</span>
                                                             )}
                                                         </div>
                                                     )}
@@ -483,9 +528,9 @@ export default function GiamSatChot() {
                                                         <span style={{ color: '#dc2626' }} title="Vắng"><i className="fas fa-times"></i> {r.stats.vang}</span>
                                                         <span style={{ color: '#d97706' }} title="Phép"><i className="fas fa-file-alt"></i> {r.stats.phep}</span>
                                                     </div>
-                                                    {!isCompleted && (
+                                                    {!isManuallyFinalized && (
                                                         <div style={{ fontSize: '0.7rem', color: '#b45309', marginTop: 2 }}>
-                                                            (Dữ liệu tạm thời)
+                                                            (Chưa chốt chính thức)
                                                         </div>
                                                     )}
                                                 </div>
@@ -498,12 +543,24 @@ export default function GiamSatChot() {
                                         <td style={{ textAlign: 'center' }}>
                                             <div style={{ display: 'flex', gap: 6, justifyContent: 'center', flexWrap: 'wrap' }}>
                                                 <Link
-                                                    to={chotLoai === '0' ? `/diemdanh-an?ngay=${chotDate}` : `/diemdanh-ngu?ngay=${chotDate}`}
+                                                    to={chotLoai === '0' ? `/diemdanh-an?ngay=${chotDate}&phong=${r.ma_phong}` : `/diemdanh-ngu?ngay=${chotDate}&phong=${r.ma_phong}`}
                                                     className="btn btn-outline btn-sm"
                                                     style={{ fontSize: '0.78rem', padding: '4px 8px' }}
                                                 >
                                                     <i className="fas fa-external-link-alt"></i> Vào xem
                                                 </Link>
+                                                {!isManuallyFinalized && chotDate <= today() && (
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-outline btn-sm"
+                                                        onClick={() => handleXacNhanChot(r.ma_phong)}
+                                                        disabled={actionLoading}
+                                                        style={{ fontSize: '0.78rem', padding: '4px 8px', color: '#15803d', borderColor: '#bbf7d0', background: '#f0fdf4', fontWeight: 700 }}
+                                                        title="Xác nhận chốt sổ chính thức cho phòng này"
+                                                    >
+                                                        <i className="fas fa-check"></i> Xác nhận chốt
+                                                    </button>
+                                                )}
                                                 {isCompleted && (
                                                     <button
                                                         type="button"

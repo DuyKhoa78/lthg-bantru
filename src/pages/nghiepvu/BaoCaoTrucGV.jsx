@@ -1761,7 +1761,7 @@ function testSendLatestSheetRow() {
                             Báo cáo ca trực Giáo viên
                             <span className="bctruc-live-badge">
                                 <span className="bctruc-live-dot"></span>
-                                Tự động từ Google Form
+                                Trực tuyến thời gian thực
                             </span>
                         </h1>
                         <div className="bctruc-subtitle">
