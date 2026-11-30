@@ -13,6 +13,13 @@ export function AuthProvider({ children }) {
     thoi_gian: '',
     ten_truong: '',
     nam_hoc: '',
+    ngay_ap_dung_ten_moi: '2026-12-01',
+    ten_truong_moi: 'Trường THCS và THPT Lê Thị Hồng Gấm',
+    chuc_vu_ky_moi: 'Phó Hiệu Trưởng',
+    nguoi_ky_moi: 'Huỳnh Đức Vịnh',
+    nguoi_phu_trach: 'Vũ Quốc Phong',
+    dia_chi_truong: '147 Pasteur, Phường Xuân Hòa, TP. Hồ Chí Minh',
+    ma_so_thue: '0305777633',
   });
 
   const refreshSystemStatus = useCallback(async () => {
@@ -25,7 +32,13 @@ export function AuthProvider({ children }) {
             prev.thong_bao === res.data.thong_bao &&
             prev.thoi_gian === res.data.thoi_gian &&
             prev.nam_hoc === res.data.nam_hoc &&
-            prev.ten_truong === res.data.ten_truong
+            prev.ten_truong === res.data.ten_truong &&
+            prev.ten_truong_moi === res.data.ten_truong_moi &&
+            prev.nguoi_ky_moi === res.data.nguoi_ky_moi &&
+            prev.chuc_vu_ky_moi === res.data.chuc_vu_ky_moi &&
+            prev.ngay_ap_dung_ten_moi === res.data.ngay_ap_dung_ten_moi &&
+            prev.dia_chi_truong === res.data.dia_chi_truong &&
+            prev.ma_so_thue === res.data.ma_so_thue
           ) {
             return prev;
           }

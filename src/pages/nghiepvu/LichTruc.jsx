@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import api from '../../services/api';
 import { getSortNames, escapeHtml } from '../../utils/stringUtils';
+import { resolveSchoolInfo } from '../../utils/schoolInfo';
 import '../../styles/admin.css';
 import './LichTruc.css';
 
@@ -149,6 +150,7 @@ export default function LichTruc() {
     const we2 = addDays(ws2, 4);
 
     let namHoc = '2026-2027';
+    let heThongConf = null;
     let phuTrach = 'Vũ Quốc Phong';
     let allRec = [];
     let allGv = gvList && gvList.length ? [...gvList] : [];
@@ -175,12 +177,14 @@ export default function LichTruc() {
       });
 
       if (rConf.data?.he_thong) {
+        heThongConf = rConf.data.he_thong;
         namHoc = rConf.data.he_thong.nam_hoc || namHoc;
         phuTrach = rConf.data.he_thong.nguoi_phu_trach || phuTrach;
       }
     } catch (e) {
       console.error('Lỗi tải dữ liệu in:', e);
     }
+    const schoolInfo2W = resolveSchoolInfo(heThongConf, dateStr(we2));
 
     const getTeacherName = (id) => {
       if (!id) return '';
@@ -513,9 +517,9 @@ export default function LichTruc() {
       return `<div class="doc-section">
         <div class="hdr">
           <div class="hdr-left">
-            <b>SỞ GIÁO DỤC VÀ ĐÀO TẠO</b><br>
-            <b>TRUNG TÂM GD KT TH VÀ HN</b><br>
-            <span class="underline">LÊ THỊ HỒNG GẤM</span>
+            ${schoolInfo2W.isNewPeriod
+              ? `<b>SỞ GIÁO DỤC VÀ ĐÀO TẠO TP. HỒ CHÍ MINH</b><br><span class="underline">${escapeHtml(schoolInfo2W.tenTruongUpper)}</span>`
+              : `<b>SỞ GIÁO DỤC VÀ ĐÀO TẠO</b><br><b>TRUNG TÂM GD KT TH VÀ HN</b><br><span class="underline">LÊ THỊ HỒNG GẤM</span>`}
           </div>
           <div class="hdr-right">
             <div class="cong-hoa">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
@@ -543,10 +547,10 @@ export default function LichTruc() {
             </div>
             <div class="sig-box">
               <div class="sig-date">TP Hồ Chí Minh, ngày ${ws1.getDate()} tháng ${ws1.getMonth()+1} năm ${ws1.getFullYear()}</div>
-              <div class="sig-title">GIÁM ĐỐC</div>
+              <div class="sig-title">${escapeHtml(schoolInfo2W.chucVuKyUpper)}</div>
               <div style="font-style:italic; font-size:10pt;">(Ký và ghi rõ họ tên)</div>
               <div class="sig-space"></div>
-              <div class="sig-name">${escapeHtml(phuTrach || 'Vũ Quốc Phong')}</div>
+              <div class="sig-name">${escapeHtml(schoolInfo2W.nguoiKy || phuTrach || 'Vũ Quốc Phong')}</div>
             </div>
           </div>
         </div>
@@ -740,10 +744,17 @@ export default function LichTruc() {
         dGv = rWeek.data.gv_list || dGv;
 
       }
+      let heThongSpecial = null;
       if (rConf.data?.he_thong) {
+        heThongSpecial = rConf.data.he_thong;
         namHoc = rConf.data.he_thong.nam_hoc || namHoc;
         phuTrach = rConf.data.he_thong.nguoi_phu_trach || phuTrach;
       }
+      const schoolInfoSp = resolveSchoolInfo(heThongSpecial, dateStr(sDateObj));
+      phuTrach = schoolInfoSp.nguoiKy || phuTrach;
+      var _spIsNew = schoolInfoSp.isNewPeriod;
+      var _spTenTruongUpper = schoolInfoSp.tenTruongUpper;
+      var _spChucVuUpper = schoolInfoSp.chucVuKyUpper;
     } catch (e) {
       console.error('Lỗi tải dữ liệu in ngày đặc biệt:', e);
       alert('Có lỗi xảy ra khi lấy dữ liệu in!');
@@ -945,9 +956,9 @@ export default function LichTruc() {
       return `<div class="doc-section">
         <div class="hdr">
           <div class="hdr-left">
-            <b>SỞ GIÁO DỤC VÀ ĐÀO TẠO</b><br>
-            <b>TRUNG TÂM GD KT TH VÀ HN</b><br>
-            <span class="underline">LÊ THỊ HỒNG GẤM</span>
+            ${_spIsNew
+              ? `<b>SỞ GIÁO DỤC VÀ ĐÀO TẠO TP. HỒ CHÍ MINH</b><br><span class="underline">${escapeHtml(_spTenTruongUpper)}</span>`
+              : `<b>SỞ GIÁO DỤC VÀ ĐÀO TẠO</b><br><b>TRUNG TÂM GD KT TH VÀ HN</b><br><span class="underline">LÊ THỊ HỒNG GẤM</span>`}
           </div>
           <div class="hdr-right">
             <div class="cong-hoa">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
@@ -984,7 +995,7 @@ export default function LichTruc() {
             </div>
             <div class="sig-box">
               <div class="sig-date">TP Hồ Chí Minh, ngày ${new Date().getDate()} tháng ${new Date().getMonth()+1} năm ${new Date().getFullYear()}</div>
-              <div class="sig-title">GIÁM ĐỐC</div>
+              <div class="sig-title">${escapeHtml(_spChucVuUpper || 'GIÁM ĐỐC')}</div>
               <div style="font-style:italic; font-size:10pt;">(Ký và ghi rõ họ tên)</div>
               <div class="sig-space"></div>
               <div class="sig-name">${escapeHtml(phuTrach || 'Vũ Quốc Phong')}</div>

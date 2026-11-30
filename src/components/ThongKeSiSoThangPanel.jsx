@@ -359,10 +359,10 @@ export default function ThongKeSiSoThangPanel({ user }) {
           <div style="font-weight:bold;">${user?.fullname || user?.username || ''}</div>
         </td>
         <td style="width:50%;">
-          <div style="font-weight:bold;">TRƯỞNG BAN QUẢN LÝ BÁN TRÚ</div>
+          <div style="font-weight:bold;">${data.chuc_vu_ky || 'TRƯỞNG BAN QUẢN LÝ BÁN TRÚ'}</div>
           <div style="font-style:italic; font-size:9pt;">(Ký và ghi rõ họ tên)</div>
           <div style="height:65px;"></div>
-          <div style="font-weight:bold;">${data.nguoi_phu_trach || 'Vũ Quốc Phong'}</div>
+          <div style="font-weight:bold;">${data.nguoi_phu_trach || 'Huỳnh Đức Vịnh'}</div>
         </td>
       </tr>
     </table>

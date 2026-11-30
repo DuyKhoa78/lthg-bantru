@@ -850,7 +850,7 @@ export default function BaoCaoTrucGV() {
     </div>
     <div class="sig-box">
       <div class="sig-date">${todayStrFull}</div>
-      <div class="sig-role">GIÁM ĐỐC</div>
+      <div class="sig-role">${data.chuc_vu_ky || 'GIÁM ĐỐC'}</div>
       <div class="sig-hint">(Ký và ghi rõ họ tên)</div>
       <div class="sig-space"></div>
       <div class="sig-name">${data.nguoi_phu_trach || 'Vũ Quốc Phong'}</div>
@@ -970,7 +970,7 @@ export default function BaoCaoTrucGV() {
           </div>
           <div class="sig-box" style="width:45%; text-align:center;">
             <div class="sig-date">${todayStrFull}</div>
-            <div class="sig-role">GIÁM ĐỐC</div>
+            <div class="sig-role">${data.chuc_vu_ky || 'GIÁM ĐỐC'}</div>
             <div class="sig-hint">(Ký và ghi rõ họ tên)</div>
             <div class="sig-space" style="height:60px;"></div>
             <div class="sig-name">${data.nguoi_phu_trach || 'Vũ Quốc Phong'}</div>
@@ -1295,7 +1295,7 @@ export default function BaoCaoTrucGV() {
     </div>
     <div class="sig-box" style="width:45%; text-align:center;">
       <div class="sig-date">${todayStrFull}</div>
-      <div class="sig-role">GIÁM ĐỐC</div>
+      <div class="sig-role">${data.chuc_vu_ky || 'GIÁM ĐỐC'}</div>
       <div class="sig-hint">(Ký và ghi rõ họ tên)</div>
       <div class="sig-space" style="height:65px;"></div>
       <div class="sig-name">${data.nguoi_phu_trach || 'Vũ Quốc Phong'}</div>
@@ -1325,9 +1325,12 @@ export default function BaoCaoTrucGV() {
         try {
             const wb = XLSX.utils.book_new();
 
+            const tenTruongExcel = data.ten_truong
+                ? (data.ten_truong.includes('TRƯỜNG') || data.ten_truong.includes('TRUNG TÂM') ? data.ten_truong : `TRƯỜNG THPT ${data.ten_truong}`)
+                : 'TRƯỜNG THPT LÊ THỊ HỒNG GẤM';
             // Sheet 1: Danh sách chi tiết các ca trực
             const headerRows = [
-                ['TRƯỜNG THPT LÊ THỊ HỒNG GẤM - BỘ PHẬN QUẢN LÝ BÁN TRÚ'],
+                [`${tenTruongExcel} - BỘ PHẬN QUẢN LÝ BÁN TRÚ`],
                 [`BÁO CÁO CA TRỰC BÁN TRÚ (${viewMode === 'day' ? `Ngày ${formatDateVN(data.tu_ngay)}` : viewMode === 'week' ? `Tuần từ ${formatDateVN(data.tu_ngay)} đến ${formatDateVN(data.den_ngay)}` : `Tháng ${selectedMonth}/${selectedYear}`})`],
                 [`Tổng số lượt trực: ${data.records.length} lượt | Ca Ăn: ${data.stats?.caAnCount || 0} | Ca Nghỉ: ${data.stats?.caNguCount || 0} | HS Vi phạm: ${data.stats?.coViPhamCount || 0} phòng`],
                 [],
@@ -1740,8 +1743,8 @@ function testSendLatestSheetRow() {
         setTimeout(() => setCopySuccess(false), 2500);
     };
 
-    // Chỉ Admin, Giám đốc (quản lý) và Học vụ mới được xem Báo cáo Google Form
-    const isAllowedUser = user && (user.is_admin || user.is_superuser || user.is_quan_ly || user.is_hoc_vu || user.position?.toLowerCase().includes('giám đốc'));
+    // Chỉ Admin, Giám đốc / Hiệu trưởng (quản lý) và Học vụ mới được xem Báo cáo Google Form
+    const isAllowedUser = user && (user.is_admin || user.is_superuser || user.is_quan_ly || user.is_hoc_vu || user.position?.toLowerCase().includes('giám đốc') || user.position?.toLowerCase().includes('hiệu trưởng'));
     if (user && !isAllowedUser) {
         return <Navigate to="/" replace />;
     }

@@ -7,6 +7,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useAlert } from '../../hooks/useAlert.jsx';
 import { formatLopList } from '../../utils/stringUtils';
 import { matchStudentSearch } from '../../utils/qrUtils';
+import { resolveSchoolInfo } from '../../utils/schoolInfo';
 import BaoPhepModal from '../../components/BaoPhepModal';
 import QRScannerModal from '../../components/QRScannerModal';
 import BaoCaoTrucModal from '../../components/BaoCaoTrucModal';
@@ -55,7 +56,7 @@ const shiftDate = (baseIso, days) => {
 
 
 export default function DiemDanhNgu() {
-    const { user } = useAuth();
+    const { user, systemStatus } = useAuth();
     const navigate = useNavigate();
     const isAdmin = Boolean(user?.role === 'admin' || user?.is_admin || user?.is_superuser);
     const isDutyStaff = Boolean(user?.role === 'giao_vien' || user?.role === 'hoc_vu');
@@ -1423,6 +1424,7 @@ body { font-family:'Times New Roman',Times,serif; font-size:11pt; color:#000; }
 @page{size:A4 portrait;margin:1cm 0.8cm 1.2cm 0.8cm;}
 @media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact;}*{color:#000!important;}.dt th{background:#ececec!important;}}`;
 
+        const siSpecial = resolveSchoolInfo(systemStatus, date);
         const phongCodes = Object.keys(byPhong).sort();
         const htmlPages = phongCodes.flatMap(ma_phong => {
             const roomStudents = (byPhong[ma_phong] || []).sort((a, b) => a.id - b.id);
@@ -1461,7 +1463,7 @@ body { font-family:'Times New Roman',Times,serif; font-size:11pt; color:#000; }
                 }).join('');
                 return `<div class="room-block">
 <table class="hdr-inner"><tr>
-  <td class="hdr-school" rowspan="2">Phân hiệu THPT<br><strong>Lê Thị Hồng Gấm</strong></td>
+  <td class="hdr-school" rowspan="2">${siSpecial.tenTruongHtml2Lines}</td>
   <td class="hdr-title"><h1>ĐIỂM DANH NGHỈ TRƯA</h1></td>
 </tr><tr><td class="hdr-title">
   <h2>NĂM HỌC ${namHocCauHinh} &nbsp;|&nbsp; ĐẶC BIỆT${pageLabel}</h2>
@@ -1494,10 +1496,10 @@ body { font-family:'Times New Roman',Times,serif; font-size:11pt; color:#000; }
   </div>
   <div style="width: 45%; text-align: center;">
     <div style="font-style: italic; font-size: 9.5pt; height: 19px; line-height: 19px;">${todayStr}</div>
-    <div style="font-weight: bold; font-size: 10.5pt; text-transform: uppercase;">GIÁM ĐỐC</div>
+    <div style="font-weight: bold; font-size: 10.5pt; text-transform: uppercase;">${siSpecial.chucVuKyUpper}</div>
     <div style="font-style: italic; font-size: 9pt; margin-top: 2px;">(Ký và ghi rõ họ tên)</div>
     <div style="height: 50px;"></div>
-    <div style="font-weight: bold; font-style: italic; font-size: 10.5pt;">${nguoiPhuTrach || 'Vũ Quốc Phong'}</div>
+    <div style="font-weight: bold; font-style: italic; font-size: 10.5pt;">${siSpecial.isNewPeriod ? siSpecial.nguoiKy : (nguoiPhuTrach || siSpecial.nguoiKy)}</div>
   </div>
 </div>
 </div>`;
@@ -1634,6 +1636,8 @@ ${htmlPages}
 
         const wb = XLSX.utils.book_new();
         const monISO = toISO(mon);
+        const siExNgu = resolveSchoolInfo(systemStatus, fri);
+        const schoolLabelExNgu = siExNgu.isNewPeriod ? siExNgu.tenTruong : 'Phân hiệu THPT Lê Thị Hồng Gấm';
         exportRooms.forEach(ma_phong => {
             const roomStudents = getStudentsForRoom(ma_phong, monISO).sort((a, b) => Number(a.id) - Number(b.id));
             if (!roomStudents || roomStudents.length === 0) return;
@@ -1663,7 +1667,7 @@ ${htmlPages}
                 chunks.forEach((chunk, pageIdx) => {
                     const offset = chunks.slice(0, pageIdx).reduce((acc, c) => acc + c.length, 0);
                     const aoa = [
-                        ['Phân hiệu THPT Lê Thị Hồng Gấm', '', '', 'ĐIỂM DANH NGHỈ TRƯA', ...Array(NC - 4).fill('')],
+                        [schoolLabelExNgu, '', '', 'ĐIỂM DANH NGHỈ TRƯA', ...Array(NC - 4).fill('')],
                         ['', '', '', '3 KHỐI', ...Array(NC - 4).fill('')],
                         ['', '', '', `NH: ${namHocCauHinh}`, ...Array(NC - 4).fill('')],
                         [`${weekLabel} (Tờ ${pageIdx + 1}/${chunks.length})`, '', '', LUU_Y_NGU, ...Array(NC - 4).fill('')],
@@ -1685,7 +1689,7 @@ ${htmlPages}
                 });
             } else {
                 const aoa = [
-                    ['Phân hiệu THPT Lê Thị Hồng Gấm', '', '', 'ĐIỂM DANH NGHỈ TRƯA', ...Array(NC - 4).fill('')],
+                    [schoolLabelExNgu, '', '', 'ĐIỂM DANH NGHỈ TRƯA', ...Array(NC - 4).fill('')],
                     ['', '', '', '3 KHỐI', ...Array(NC - 4).fill('')],
                     ['', '', '', `NH: ${namHocCauHinh}`, ...Array(NC - 4).fill('')],
                     [weekLabel, '', '', LUU_Y_NGU, ...Array(NC - 4).fill('')],
@@ -1758,6 +1762,7 @@ ${htmlPages}
             ).join('')
         ).join('');
         const monStr = toISO(weekDays[0]);
+        const siPrintNgu = resolveSchoolInfo(systemStatus, fri);
         const htmlPages = exportRooms.flatMap(ma_phong => {
             const roomStudents = getStudentsForRoom(ma_phong, monStr).sort((a, b) => Number(a.id) - Number(b.id));
             if (!roomStudents || roomStudents.length === 0) return [];
@@ -1821,7 +1826,7 @@ ${htmlPages}
                 }).join('');
                 return `<div class="room-block">
 <table class="hdr-inner"><tr>
-  <td class="hdr-school">Phân hiệu THPT<br><strong>Lê Thị Hồng Gấm</strong></td>
+  <td class="hdr-school">${siPrintNgu.tenTruongHtml2Lines}</td>
   <td class="hdr-title">
     <h1>ĐIỂM DANH NGHỈ TRƯA</h1>
     <h2>3 KHỐI – NH: ${namHocCauHinh}${pageLabel}</h2>
@@ -1858,10 +1863,10 @@ ${htmlPages}
   </div>
   <div style="width: 45%; text-align: center;">
     <div style="font-style: italic; font-size: 9.5pt; height: 19px; line-height: 19px;">${todayLabel()}</div>
-    <div style="font-weight: bold; font-size: 10.5pt; text-transform: uppercase;">GIÁM ĐỐC</div>
+    <div style="font-weight: bold; font-size: 10.5pt; text-transform: uppercase;">${siPrintNgu.chucVuKyUpper}</div>
     <div style="font-style: italic; font-size: 9pt; margin-top: 2px;">(Ký và ghi rõ họ tên)</div>
     <div style="height: 50px;"></div>
-    <div style="font-weight: bold; font-style: italic; font-size: 10.5pt;">${nguoiPhuTrach || 'Vũ Quốc Phong'}</div>
+    <div style="font-weight: bold; font-style: italic; font-size: 10.5pt;">${siPrintNgu.isNewPeriod ? siPrintNgu.nguoiKy : (nguoiPhuTrach || siPrintNgu.nguoiKy)}</div>
   </div>
 </div>
 </div>`;

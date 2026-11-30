@@ -1,9 +1,12 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import * as XLSX from 'xlsx';
+import html2canvas from 'html2canvas';
 import api from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
 import { useAlert } from '../../hooks/useAlert.jsx';
+import { resolveSchoolInfo } from '../../utils/schoolInfo';
+import { escapeHtml } from '../../utils/stringUtils';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import '../../styles/admin.css';
 import './ThucDon.css';
@@ -45,6 +48,15 @@ const fmtDMY = (iso) => {
   const [y, m, d] = iso.split('-');
   return `${d}/${m}/${y}`;
 };
+
+const fmtDMYDot = (iso) => {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-');
+  return `${d}.${m}.${y}`;
+};
+
+const DEFAULT_PRINT_NOTE =
+  'Trong trường hợp có sự thay đổi thực đơn do nguồn cung thực phẩm bị ảnh hưởng bởi yếu tố bất khả kháng, Nhà trường sẽ thông báo kịp thời đến Quý phụ huynh và các em học sinh về các món ăn được phục vụ thay thế. Rất mong Quý phụ huynh và các em học sinh thông cảm.';
 
 const fmtWeekRange = (mondayIso) => {
   if (!mondayIso) return '';
@@ -281,7 +293,7 @@ const EMPTY_DAY_FORM = {
 };
 
 export default function ThucDon() {
-  const { user } = useAuth();
+  const { user, systemStatus } = useAuth();
   const { showAlert, AlertUI } = useAlert();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -346,6 +358,14 @@ export default function ThucDon() {
 
   // Lightbox xem ảnh phóng to
   const [lightbox, setLightbox] = useState(null);
+
+  // Modal Xem trước & In / Xuất ảnh Thực đơn nằm ngang có watermark logo trường
+  const [printModalOpen, setPrintModalOpen] = useState(false);
+  const [printIncludeFri, setPrintIncludeFri] = useState(false);
+  const [printShowSign, setPrintShowSign] = useState(true);
+  const [printNote, setPrintNote] = useState(DEFAULT_PRINT_NOTE);
+  const [exportingImg, setExportingImg] = useState(false);
+  const printSheetRef = useRef(null);
 
   const canEdit = Boolean(weekData?.can_edit ?? (user?.is_admin || user?.is_superuser || user?.can_quan_tri));
 
@@ -771,71 +791,432 @@ export default function ThucDon() {
   const weekMenu = weekData?.week_menu || null;
   const canViewWeek = weekData?.can_view_week !== false;
 
+  // Thông tin trường theo mốc ngày của tuần đang xem (từ 01/12/2026: Trường THCS và THPT Lê Thị Hồng Gấm, PHT: Huỳnh Đức Vịnh)
+  const schoolInfo = useMemo(() => {
+    const si = weekData?.school_info;
+    if (si) {
+      return {
+        isNewPeriod: Boolean(si.is_new_period),
+        namHoc: si.nam_hoc || systemStatus?.nam_hoc || '2026-2027',
+        soGD: si.so_gd || 'SỞ GIÁO DỤC VÀ ĐÀO TẠO TP. HỒ CHÍ MINH',
+        tenTruong: si.ten_truong || 'Trường THCS và THPT Lê Thị Hồng Gấm',
+        tenTruongUpper: si.ten_truong_upper || 'TRƯỜNG THCS VÀ THPT LÊ THỊ HỒNG GẤM',
+        chucVuKy: si.chuc_vu_ky || 'Phó Hiệu Trưởng',
+        chucVuKyUpper: si.chuc_vu_ky_upper || 'PHÓ HIỆU TRƯỞNG',
+        nguoiKy: si.nguoi_ky || 'Huỳnh Đức Vịnh',
+        diaChi: si.dia_chi_truong || '147 Pasteur, Phường Xuân Hòa, TP. Hồ Chí Minh',
+        maSoThue: si.ma_so_thue || '0305777633',
+      };
+    }
+    return resolveSchoolInfo(systemStatus, addDaysIso(weekMonday, 4));
+  }, [weekData, systemStatus, weekMonday]);
+
+  const logoUrl = useMemo(() => {
+    const base = import.meta.env.BASE_URL || '/';
+    return `${window.location.origin}${base.endsWith('/') ? base : `${base}/`}logo.png`;
+  }, []);
+
+  const openPrintModal = () => {
+    const friDay = (weekData?.days || []).find((d) => d.thu_index === 4);
+    const hasFri = Boolean(weekData?.show_t6 || friDay?.has_content);
+    setPrintIncludeFri(hasFri);
+    setPrintShowSign(true);
+    setPrintNote(weekMenu?.ghi_chu || DEFAULT_PRINT_NOTE);
+    setPrintModalOpen(true);
+  };
+
+  const printDays = useMemo(() => {
+    const all = weekData?.days || [];
+    return all.filter((d) => d.thu_index < 4 || printIncludeFri);
+  }, [weekData, printIncludeFri]);
+
+  const printDateRangeLabel = useMemo(() => {
+    if (printDays.length === 0) return `Từ ngày ${fmtDMYDot(weekMonday)} đến ngày ${fmtDMYDot(addDaysIso(weekMonday, 3))}`;
+    const first = printDays[0].ngay;
+    const last = printDays[printDays.length - 1].ngay;
+    return `Từ ngày ${fmtDMYDot(first)} đến ngày ${fmtDMYDot(last)}`;
+  }, [printDays, weekMonday]);
+
+  const handlePrintLandscape = () => {
+    const w = window.open('', '_blank', 'width=1180,height=780');
+    if (!w) {
+      showAlert('Trình duyệt đã chặn cửa sổ in popup. Vui lòng cho phép popup cho trang web này!', 'warning');
+      return;
+    }
+
+    const now = new Date();
+    const signDateText = `TP. Hồ Chí Minh, ngày ${p2(now.getDate())} tháng ${p2(now.getMonth() + 1)} năm ${now.getFullYear()}`;
+
+    const rowsHtml = printDays.map((day) => {
+      const m = day.menu || {};
+      const isNoRice = m.loai_bua === 'mon_nuoc' || (!day.has_content && day.thu_index === 3);
+      if (isNoRice) {
+        const dishes = [m.mon_man, m.mon_phu].filter(Boolean).map((s) => escapeHtml(s)).join('<br>');
+        return `
+          <tr>
+            <td class="col-thu">${escapeHtml(day.thu_label)}</td>
+            <td class="col-ngay">${fmtDMY(day.ngay)}</td>
+            <td colspan="4" class="col-norice">${dishes || '&nbsp;'}</td>
+            <td class="col-note">${escapeHtml(m.ghi_chu || '')}</td>
+          </tr>`;
+      }
+      return `
+        <tr>
+          <td class="col-thu">${escapeHtml(day.thu_label)}</td>
+          <td class="col-ngay">${fmtDMY(day.ngay)}</td>
+          <td>${escapeHtml(m.mon_man || '')}</td>
+          <td>${escapeHtml(m.mon_phu || '')}</td>
+          <td>${escapeHtml(m.mon_xao || '')}</td>
+          <td>${escapeHtml(m.mon_canh || '')}</td>
+          <td class="col-note">${escapeHtml(m.ghi_chu || '')}</td>
+        </tr>`;
+    }).join('');
+
+    const html = `<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<title>Thực đơn Bán trú - Tuần ${fmtWeekRange(weekMonday)}</title>
+<style>
+  @page { size: A4 landscape; margin: 10mm 12mm; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: #ffffff;
+    font-family: "Times New Roman", "Be Vietnam Pro", Arial, serif;
+    color: #111827;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .sheet {
+    position: relative;
+    width: 100%;
+    min-height: 185mm;
+    padding: 4mm 2mm;
+    overflow: hidden;
+  }
+  .watermark {
+    position: absolute;
+    top: 56%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 280px;
+    height: 280px;
+    opacity: 0.11;
+    z-index: 0;
+    pointer-events: none;
+    object-fit: contain;
+  }
+  .content { position: relative; z-index: 1; }
+  .top-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    margin-bottom: 6px;
+  }
+  .school-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .school-logo {
+    width: 56px;
+    height: 56px;
+    object-fit: contain;
+    flex-shrink: 0;
+  }
+  .school-sogd {
+    font-size: 9.5pt;
+    font-weight: 700;
+    color: #1e3a8a;
+    text-transform: uppercase;
+    letter-spacing: 0.2px;
+  }
+  .school-name {
+    font-size: 12pt;
+    font-weight: 800;
+    color: #1d4ed8;
+    text-transform: uppercase;
+    margin-top: 1px;
+  }
+  .school-meta {
+    font-size: 9.5pt;
+    color: #1f2937;
+    margin-top: 2px;
+    line-height: 1.35;
+  }
+  .school-right {
+    text-align: right;
+    font-size: 9.5pt;
+    color: #1e3a8a;
+    line-height: 1.45;
+  }
+  .school-right .dept {
+    font-weight: 800;
+    font-size: 10.5pt;
+    text-transform: uppercase;
+  }
+  .title-block {
+    text-align: center;
+    margin: 8px 0 12px;
+  }
+  .title-block h1 {
+    margin: 0;
+    font-size: 19pt;
+    font-weight: 800;
+    color: #dc2626;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .title-block .date-sub {
+    margin-top: 3px;
+    font-size: 11.5pt;
+    font-style: italic;
+    font-weight: 600;
+    color: #111827;
+  }
+  table.menu-table {
+    width: 100%;
+    border-collapse: collapse;
+    background: transparent;
+    margin-top: 8px;
+  }
+  table.menu-table th {
+    background: #e11d1d !important;
+    color: #ffffff !important;
+    font-weight: 700;
+    font-size: 11pt;
+    padding: 8px 8px;
+    border: 1px solid #1f2937;
+    text-align: center;
+  }
+  table.menu-table td {
+    border: 1px solid #1f2937;
+    padding: 13px 10px;
+    font-size: 11pt;
+    text-align: center;
+    vertical-align: middle;
+    background: transparent;
+    line-height: 1.45;
+    white-space: pre-line;
+  }
+  table.menu-table td.col-thu { width: 9%; font-weight: 600; white-space: nowrap; }
+  table.menu-table td.col-ngay { width: 10%; white-space: nowrap; }
+  table.menu-table td.col-norice { font-weight: 700; font-size: 12pt; color: #111827; }
+  table.menu-table td.col-note { width: 11%; font-size: 10pt; font-style: italic; }
+  .note-block {
+    margin-top: 12px;
+    font-size: 10pt;
+    line-height: 1.5;
+  }
+  .note-block .note-title {
+    font-weight: 700;
+    text-decoration: underline;
+    margin-bottom: 3px;
+  }
+  .note-block .note-body {
+    font-style: italic;
+    color: #1f2937;
+  }
+  .sig-row {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 16px;
+    padding-right: 24px;
+  }
+  .sig-box {
+    text-align: center;
+    min-width: 240px;
+  }
+  .sig-date { font-style: italic; font-size: 10pt; margin-bottom: 3px; }
+  .sig-role { font-weight: 800; font-size: 11pt; text-transform: uppercase; }
+  .sig-space { height: 54px; }
+  .sig-name { font-weight: 800; font-size: 11.5pt; }
+</style>
+</head>
+<body>
+  <div class="sheet">
+    <img src="${logoUrl}" alt="Watermark Logo" class="watermark" />
+    <div class="content">
+      <div class="top-header">
+        <div class="school-left">
+          <img src="${logoUrl}" alt="Logo trường" class="school-logo" />
+          <div>
+            <div class="school-sogd">${escapeHtml(schoolInfo.soGD)}</div>
+            <div class="school-name">${escapeHtml(schoolInfo.tenTruongUpper)}</div>
+            <div class="school-meta">
+              Địa chỉ: ${escapeHtml(schoolInfo.diaChi)}
+              ${schoolInfo.maSoThue ? `<br/>Mã số thuế: ${escapeHtml(schoolInfo.maSoThue)}` : ''}
+            </div>
+          </div>
+        </div>
+        <div class="school-right">
+          <div class="dept">BỘ PHẬN QUẢN LÝ BÁN TRÚ</div>
+          <div>Năm học: <strong>${escapeHtml(schoolInfo.namHoc)}</strong></div>
+        </div>
+      </div>
+
+      <div class="title-block">
+        <h1>DANH SÁCH THỰC ĐƠN BÁN TRÚ</h1>
+        <div class="date-sub">${escapeHtml(printDateRangeLabel)}</div>
+      </div>
+
+      <table class="menu-table">
+        <thead>
+          <tr>
+            <th>Thứ</th>
+            <th>Ngày</th>
+            <th>Món chính</th>
+            <th>Món phụ</th>
+            <th>Món xào</th>
+            <th>Món canh</th>
+            <th>Ghi chú</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rowsHtml}
+        </tbody>
+      </table>
+
+      ${printNote.trim() ? `
+      <div class="note-block">
+        <div class="note-title">Ghi chú :</div>
+        <div class="note-body">${escapeHtml(printNote.trim()).replace(/\n/g, '<br/>')}</div>
+      </div>` : ''}
+
+      ${printShowSign ? `
+      <div class="sig-row">
+        <div class="sig-box">
+          <div class="sig-date">${escapeHtml(signDateText)}</div>
+          <div class="sig-role">${escapeHtml(schoolInfo.chucVuKyUpper)}</div>
+          <div class="sig-space"></div>
+          <div class="sig-name">${escapeHtml(schoolInfo.nguoiKy)}</div>
+        </div>
+      </div>` : ''}
+    </div>
+  </div>
+  <script>
+    window.onload = function() {
+      setTimeout(function() { window.print(); }, 250);
+    };
+  </script>
+</body>
+</html>`;
+
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
+  };
+
+  const handleDownloadMenuImage = async () => {
+    if (!printSheetRef.current) return;
+    setExportingImg(true);
+    try {
+      const canvas = await html2canvas(printSheetRef.current, {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: '#ffffff',
+        logging: false,
+      });
+      const dataUrl = canvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = `Thuc_Don_Ban_Tru_Tuan_${weekMonday}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showAlert('Đã tải ảnh thực đơn nằm ngang có watermark logo trường!', 'success');
+    } catch (err) {
+      console.error('Export menu PNG error:', err);
+      showAlert('Không thể xuất ảnh thực đơn. Bạn có thể dùng nút "In / Lưu PDF (A4 ngang)".');
+    } finally {
+      setExportingImg(false);
+    }
+  };
+
   return (
     <div className="td-page">
       {AlertUI}
 
-      {/* ── Page Header ── */}
-      <div className="page-header">
-        <div className="page-header-left">
-          <div className="breadcrumb">
+      {/* ── Page Header (Gọn 1 hàng) ── */}
+      <div className="page-header td-header-compact">
+        <div className="page-header-left td-header-left">
+          <div className="breadcrumb td-breadcrumb-compact">
             <Link to="/">Dashboard</Link>
             <span className="breadcrumb-sep"><i className="fas fa-chevron-right"></i></span>
             <span>Thực đơn bán trú</span>
           </div>
-          <h2>
-            <i className="fas fa-utensils" style={{ color: '#ea580c' }}></i>
-            Thực đơn Bán trú
-          </h2>
-          <p>
-            {canEdit
-              ? 'Quản lý thực đơn bữa trưa (Món chính, Món phụ, Món canh, Món xào • Thứ 5 đổi vị không ăn cơm), hỗ trợ Import Excel & tải ảnh.'
-              : 'Xem thực đơn bữa trưa hàng tuần dành cho Giáo viên có phân công trực bán trú.'}
-          </p>
+          <div className="td-title-row">
+            <h2>
+              <i className="fas fa-utensils" style={{ color: '#ea580c' }}></i>
+              Thực đơn Bán trú
+            </h2>
+            <span className="td-title-hint">
+              {canEdit
+                ? 'Món chính • Món phụ • Món xào • Món canh (Thứ 5 đổi vị)'
+                : 'Thực đơn bữa trưa hàng tuần cho GV trực bán trú'}
+            </span>
+          </div>
         </div>
 
-        {canEdit && (
-          <div className="page-header-actions">
+        <div className="td-actions-bar">
+          {!loading && canViewWeek && (
             <button
               type="button"
-              className="btn btn-success"
-              onClick={openExcelModal}
+              className="btn btn-sm td-btn-print"
+              onClick={openPrintModal}
+              title="Xem trước, in A4 ngang hoặc tải ảnh thực đơn có watermark logo trường"
             >
-              <i className="fas fa-file-excel"></i> Import Excel
+              <i className="fas fa-print"></i> In thực đơn
             </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={openBulkModal}
-            >
-              <i className="fas fa-edit"></i> Nhập nhanh cả tuần
-            </button>
-            <button
-              type="button"
-              className="btn td-btn-amber"
-              onClick={openWeekImageModal}
-            >
-              <i className="fas fa-image"></i> Ảnh thực đơn tuần
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => { setCopyOverwrite(false); setCopyConfirmOpen(true); }}
-              title="Sao chép thực đơn từ tuần liền trước sang tuần này"
-            >
-              <i className="fas fa-copy"></i> Copy tuần trước
-            </button>
-          </div>
-        )}
+          )}
+          {canEdit && (
+            <>
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                onClick={openBulkModal}
+                title="Nhập nhanh thực đơn cả tuần"
+              >
+                <i className="fas fa-edit"></i> Nhập tuần
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm td-btn-soft-green"
+                onClick={openExcelModal}
+                title="Import thực đơn từ file Excel"
+              >
+                <i className="fas fa-file-excel"></i> Import Excel
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm td-btn-soft-amber"
+                onClick={openWeekImageModal}
+                title="Tải ảnh bảng thực đơn tuần"
+              >
+                <i className="fas fa-image"></i> Ảnh tuần
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => { setCopyOverwrite(false); setCopyConfirmOpen(true); }}
+                title="Sao chép thực đơn từ tuần liền trước sang tuần này"
+              >
+                <i className="fas fa-copy"></i> Copy tuần trước
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
-      {/* ── Week Navigation Bar ── */}
+      {/* ── Week Navigation Bar (Gọn) ── */}
       <div className="td-week-bar">
         <div className="td-week-nav">
           <button
             type="button"
-            className="btn btn-ghost btn-sm"
+            className="btn btn-ghost btn-sm td-nav-btn"
             onClick={() => changeWeek(addDaysIso(weekMonday, -7))}
+            title="Tuần trước"
           >
             <i className="fas fa-chevron-left"></i> Tuần trước
           </button>
@@ -848,8 +1229,9 @@ export default function ThucDon() {
 
           <button
             type="button"
-            className="btn btn-ghost btn-sm"
+            className="btn btn-ghost btn-sm td-nav-btn"
             onClick={() => changeWeek(addDaysIso(weekMonday, 7))}
+            title="Tuần sau"
           >
             Tuần sau <i className="fas fa-chevron-right"></i>
           </button>
@@ -857,10 +1239,10 @@ export default function ThucDon() {
           {!isCurrentWeek && (
             <button
               type="button"
-              className="btn btn-outline btn-sm"
+              className="btn btn-outline btn-sm td-nav-btn"
               onClick={() => changeWeek(currentMondayIso)}
             >
-              <i className="fas fa-calendar-day"></i> Về tuần hiện tại
+              <i className="fas fa-calendar-day"></i> Tuần này
             </button>
           )}
         </div>
@@ -869,12 +1251,12 @@ export default function ThucDon() {
           <div className="td-week-meta-pills">
             <span className="td-meta-pill info">
               <i className="fas fa-clipboard-list"></i>
-              Đã có thực đơn: <strong>{filledDaysCount}/{visibleDays.length}</strong> ngày
+              <strong>{filledDaysCount}/{visibleDays.length}</strong> ngày có thực đơn
             </span>
             {myDutyLabels.length > 0 && (
               <span className="td-meta-pill duty">
                 <i className="fas fa-user-check"></i>
-                Lịch trực của bạn: <strong>{myDutyLabels.join(', ')}</strong>
+                Trực: <strong>{myDutyLabels.join(', ')}</strong>
               </span>
             )}
           </div>
@@ -955,27 +1337,11 @@ export default function ThucDon() {
                 </div>
               )}
             </div>
-          ) : canEdit ? (
+          ) : (canEdit && filledDaysCount === 0) ? (
             <div className="td-upload-prompt-bar">
               <div className="td-upload-prompt-left">
-                <i className="fas fa-images"></i>
-                <span>Bạn có sẵn file Excel hoặc ảnh bảng thực đơn tuần? Nhập nhanh để hiển thị cho tất cả GV trực.</span>
-              </div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-success"
-                  onClick={openExcelModal}
-                >
-                  <i className="fas fa-file-excel"></i> Import Excel
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm td-btn-amber"
-                  onClick={openWeekImageModal}
-                >
-                  <i className="fas fa-upload"></i> Tải ảnh thực đơn tuần
-                </button>
+                <i className="fas fa-lightbulb"></i>
+                <span>Tuần này chưa có thực đơn — chọn <strong>Import Excel</strong>, <strong>Nhập tuần</strong> hoặc <strong>Copy tuần trước</strong> để tạo nhanh.</span>
               </div>
             </div>
           ) : null}
@@ -1886,6 +2252,203 @@ export default function ThucDon() {
               <button type="button" className="btn btn-primary" onClick={handleCopyPrevWeek} disabled={copying}>
                 <i className={`fas ${copying ? 'fa-spinner fa-spin' : 'fa-copy'}`}></i>
                 {copying ? 'Đang sao chép...' : 'Sao chép ngay'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ═══════════════════════════════════════════════════════
+          MODAL 6: XEM TRƯỚC & IN / XUẤT ẢNH THỰC ĐƠN NẰM NGANG (WATERMARK LOGO)
+         ═══════════════════════════════════════════════════════ */}
+      {printModalOpen && (
+        <div className="modal-overlay open" onClick={(e) => { if (e.target === e.currentTarget && !exportingImg) setPrintModalOpen(false); }}>
+          <div className="modal-box td-print-modal-box">
+            <div className="modal-header td-modal-header">
+              <div className="modal-title">
+                <i className="fas fa-print" style={{ color: '#dc2626', marginRight: 8 }}></i>
+                Xem trước & In Thực đơn Bán trú (Khổ ngang — Watermark Logo Trường)
+              </div>
+              <button
+                type="button"
+                className="td-modal-close"
+                onClick={() => !exportingImg && setPrintModalOpen(false)}
+              >
+                <i className="fas fa-times"></i>
+              </button>
+            </div>
+
+            <div className="modal-body td-modal-body">
+              {/* Thanh tùy chọn nhanh trước khi in / tải ảnh */}
+              <div className="td-print-controls">
+                <div className="td-print-toggles">
+                  <label className="td-inline-check">
+                    <input
+                      type="checkbox"
+                      checked={printIncludeFri}
+                      onChange={(e) => setPrintIncludeFri(e.target.checked)}
+                    />
+                    <span>Hiển thị Thứ Sáu</span>
+                  </label>
+                  <label className="td-inline-check">
+                    <input
+                      type="checkbox"
+                      checked={printShowSign}
+                      onChange={(e) => setPrintShowSign(e.target.checked)}
+                    />
+                    <span>Hiển thị chữ ký ({schoolInfo.chucVuKy} – {schoolInfo.nguoiKy})</span>
+                  </label>
+                </div>
+
+                <div className="td-print-note-edit">
+                  <label>Ghi chú cuối bảng:</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    value={printNote}
+                    onChange={(e) => setPrintNote(e.target.value)}
+                    placeholder="Nhập ghi chú hiển thị bên dưới bảng thực đơn..."
+                  />
+                </div>
+              </div>
+
+              {/* Tờ Thực đơn nằm ngang đúng chuẩn để xem trước & xuất ảnh PNG */}
+              <div className="td-print-scroll-wrap">
+                <div className="td-print-sheet" ref={printSheetRef}>
+                  <img
+                    src={logoUrl}
+                    alt="Watermark Logo Trường"
+                    className="td-print-watermark"
+                    crossOrigin="anonymous"
+                  />
+
+                  <div className="td-print-sheet-inner">
+                    {/* Header thông tin nhà trường */}
+                    <div className="td-ps-top-header">
+                      <div className="td-ps-school-left">
+                        <img
+                          src={logoUrl}
+                          alt="Logo Trường"
+                          className="td-ps-logo"
+                          crossOrigin="anonymous"
+                        />
+                        <div>
+                          <div className="td-ps-sogd">{schoolInfo.soGD}</div>
+                          <div className="td-ps-school-name">{schoolInfo.tenTruongUpper}</div>
+                          <div className="td-ps-school-meta">
+                            <div>Địa chỉ: {schoolInfo.diaChi}</div>
+                            {schoolInfo.maSoThue && <div>Mã số thuế: {schoolInfo.maSoThue}</div>}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="td-ps-school-right">
+                        <div className="td-ps-dept">BỘ PHẬN QUẢN LÝ BÁN TRÚ</div>
+                        <div>Năm học: <strong>{schoolInfo.namHoc}</strong></div>
+                      </div>
+                    </div>
+
+                    {/* Tiêu đề chính màu đỏ */}
+                    <div className="td-ps-title-block">
+                      <h2>DANH SÁCH THỰC ĐƠN BÁN TRÚ</h2>
+                      <div className="td-ps-date-range">{printDateRangeLabel}</div>
+                    </div>
+
+                    {/* Bảng Thực đơn 7 cột (hàng tiêu đề đỏ, ngày không cơm gộp 4 cột) */}
+                    <table className="td-ps-table">
+                      <thead>
+                        <tr>
+                          <th style={{ width: '9%' }}>Thứ</th>
+                          <th style={{ width: '10%' }}>Ngày</th>
+                          <th style={{ width: '21%' }}>Món chính</th>
+                          <th style={{ width: '19%' }}>Món phụ</th>
+                          <th style={{ width: '15%' }}>Món xào</th>
+                          <th style={{ width: '15%' }}>Món canh</th>
+                          <th style={{ width: '11%' }}>Ghi chú</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {printDays.map((day) => {
+                          const m = day.menu || {};
+                          const isNoRice = m.loai_bua === 'mon_nuoc' || (!day.has_content && day.thu_index === 3);
+                          if (isNoRice) {
+                            const dishes = [m.mon_man, m.mon_phu].filter(Boolean);
+                            return (
+                              <tr key={day.ngay}>
+                                <td className="td-ps-col-thu">{day.thu_label}</td>
+                                <td className="td-ps-col-ngay">{fmtDMY(day.ngay)}</td>
+                                <td colSpan={4} className="td-ps-col-norice">
+                                  {dishes.length > 0 ? dishes.join('\n') : '\u00A0'}
+                                </td>
+                                <td className="td-ps-col-note">{m.ghi_chu || ''}</td>
+                              </tr>
+                            );
+                          }
+                          return (
+                            <tr key={day.ngay}>
+                              <td className="td-ps-col-thu">{day.thu_label}</td>
+                              <td className="td-ps-col-ngay">{fmtDMY(day.ngay)}</td>
+                              <td>{m.mon_man || ''}</td>
+                              <td>{m.mon_phu || ''}</td>
+                              <td>{m.mon_xao || ''}</td>
+                              <td>{m.mon_canh || ''}</td>
+                              <td className="td-ps-col-note">{m.ghi_chu || ''}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+
+                    {/* Ghi chú */}
+                    {printNote.trim() && (
+                      <div className="td-ps-note">
+                        <div className="td-ps-note-title">Ghi chú :</div>
+                        <div className="td-ps-note-text">{printNote.trim()}</div>
+                      </div>
+                    )}
+
+                    {/* Chữ ký Phó Hiệu Trưởng / Giám Đốc */}
+                    {printShowSign && (
+                      <div className="td-ps-sign-row">
+                        <div className="td-ps-sign-box">
+                          <div className="td-ps-sign-date">
+                            TP. Hồ Chí Minh, ngày {p2(new Date().getDate())} tháng {p2(new Date().getMonth() + 1)} năm {new Date().getFullYear()}
+                          </div>
+                          <div className="td-ps-sign-role">{schoolInfo.chucVuKyUpper}</div>
+                          <div className="td-ps-sign-space"></div>
+                          <div className="td-ps-sign-name">{schoolInfo.nguoiKy}</div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="modal-footer td-modal-footer">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setPrintModalOpen(false)}
+                disabled={exportingImg}
+              >
+                Đóng
+              </button>
+              <button
+                type="button"
+                className="btn btn-success"
+                onClick={handleDownloadMenuImage}
+                disabled={exportingImg}
+              >
+                <i className={`fas ${exportingImg ? 'fa-spinner fa-spin' : 'fa-download'}`}></i>
+                {exportingImg ? 'Đang tạo ảnh...' : 'Tải ảnh Thực đơn (PNG ngang)'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={handlePrintLandscape}
+                disabled={exportingImg}
+              >
+                <i className="fas fa-print"></i> In / Lưu PDF (A4 ngang)
               </button>
             </div>
           </div>

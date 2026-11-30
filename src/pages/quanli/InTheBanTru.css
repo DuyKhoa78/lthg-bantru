@@ -322,6 +322,11 @@
   letter-spacing: 0.2px;
   line-height: 1.2;
 }
+.title-school.title-school-long {
+  font-size: 8.1px;
+  letter-spacing: -0.05px;
+  line-height: 1.15;
+}
 .year-tag {
   font-size: 7.5px;
   font-weight: 850;
@@ -1031,6 +1036,10 @@
   }
   .title-school {
     font-size: 2.5mm !important;
+  }
+  .title-school.title-school-long {
+    font-size: 2.05mm !important;
+    letter-spacing: -0.04mm !important;
   }
   .year-tag {
     font-size: 1.95mm !important;

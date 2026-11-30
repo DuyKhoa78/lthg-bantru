@@ -5,6 +5,7 @@ import { Chart, ArcElement, BarElement, LineElement, CategoryScale, LinearScale,
 import * as XLSX from 'xlsx';
 import api from '../../services/api';
 import { formatLopList, getSortNames, sortStudentsForRoom, splitStudentsByTeachers } from '../../utils/stringUtils';
+import { resolveSchoolInfo } from '../../utils/schoolInfo';
 import '../../styles/admin.css';
 import './BaoCao.css';
 import BaoCaoTongHopBanTruModal from '../../components/BaoCaoTongHopBanTruModal';
@@ -58,7 +59,7 @@ const DEFAULT_DOT_THANH_TOAN_CONFIG = [
 ];
 
 export default function BaoCao() {
-    const { user } = useAuth();
+    const { user, systemStatus } = useAuth();
     const canExportHS = user?.is_admin || user?.is_superuser || user?.is_ke_toan || user?.is_hoc_vu;
     const canExportGV = user?.is_admin || user?.is_superuser || user?.is_ke_toan;
     const [activeTab, setActiveTab] = useState('panel-hs');
@@ -190,11 +191,12 @@ export default function BaoCao() {
     const [suatAnRows, setSuatAnRows] = useState([]);
     const [suatAnNguoiLap, setSuatAnNguoiLap] = useState('Mai Quỳnh Châu');
     const [suatAnDaiDienCT, setSuatAnDaiDienCT] = useState('Lê Thị Ngọc Bích');
-    const [suatAnGiamDoc, setSuatAnGiamDoc] = useState('Vũ Quốc Phong');
+    const [suatAnGiamDoc, setSuatAnGiamDoc] = useState(() => resolveSchoolInfo(systemStatus).nguoiKy);
+    const [suatAnChucVuKy, setSuatAnChucVuKy] = useState(() => resolveSchoolInfo(systemStatus).chucVuKyUpper);
     const [suatAnDiaDanh, setSuatAnDiaDanh] = useState('Thành phố Hồ Chí Minh');
     const [suatAnNgayKy, setSuatAnNgayKy] = useState('');
     const [suatAnSoGD, setSuatAnSoGD] = useState('SỞ GIÁO DỤC VÀ ĐÀO TẠO TP. HỒ CHÍ MINH');
-    const [suatAnTenTruong, setSuatAnTenTruong] = useState('TRƯỜNG THPT LÊ THỊ HỒNG GẤM');
+    const [suatAnTenTruong, setSuatAnTenTruong] = useState(() => resolveSchoolInfo(systemStatus).tenTruongUpper);
     const [suatAnBoPhan, setSuatAnBoPhan] = useState('BỘ PHẬN BÁN TRÚ');
 
     // Lấy tiền ăn từ Thiết lập hệ thống để đồng bộ tự động
@@ -856,7 +858,10 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
             }
 
             const todayStr = `TP Hồ Chí Minh, ngày ${new Date().getDate()} tháng ${new Date().getMonth() + 1} năm ${new Date().getFullYear()}`;
-            const managerName = currentData.quan_ly_name || quanLyName || (user?.fullname?.trim() ? user.fullname : (user?.username || ''));
+            const siTkCong = resolveSchoolInfo(systemStatus, { tu_ngay: startStr, den_ngay: endStr });
+            const managerName = siTkCong.isNewPeriod
+                ? siTkCong.nguoiKy
+                : (currentData.quan_ly_name || quanLyName || siTkCong.nguoiKy);
 
             const renderPage = (title, theadHtml, tbodyHtml) => `
             <div class="page">
@@ -865,7 +870,7 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                     <tr>
                         <td style="width:50%; text-align:center; vertical-align:top; border:none; padding:0;">
                         <div style="font-size:10pt;">SỞ GIÁO DỤC VÀ ĐÀO TẠO<br>THÀNH PHỐ HỒ CHÍ MINH</div>
-                        <div style="font-size:10pt; font-weight:bold;">TRUNG TÂM GIÁO DỤC KỸ THUẬT<br>TỔNG HỢP VÀ HƯỚNG NGHIỆP<br><span style="text-decoration:underline;">LÊ THỊ HỒNG GẤM</span></div>
+                        ${siTkCong.tenTruongHeaderBlockHtml}
                         </td>
                         <td style="width:50%; text-align:center; vertical-align:top; border:none; padding:0;">
                         <div style="font-size:10pt; font-weight:bold;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
@@ -894,10 +899,10 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                     </div>
                     <div class="ft-right-an">
                         <div style="font-style:italic; height: 20px; line-height: 20px;">${todayStr}</div>
-                        <div style="font-weight:bold; margin-top:2px;">GIÁM ĐỐC</div>
+                        <div style="font-weight:bold; margin-top:2px;">${siTkCong.chucVuKyUpper}</div>
                         <div style="font-style:italic; font-size:10pt;">(Ký, ghi rõ họ tên)</div>
                         <div class="sig-space-an" style="height: 55px;"></div>
-                        <div style="font-weight:bold; font-style:italic; font-size:11pt;">${managerName || 'Vũ Quốc Phong'}</div>
+                        <div style="font-weight:bold; font-style:italic; font-size:11pt;">${managerName}</div>
                     </div>
                 </div>
             </div>`;
@@ -1020,13 +1025,14 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
         <td class="tc"></td>
       </tr>`;
 
+            const siTkPdf = resolveSchoolInfo(systemStatus, { tu_ngay: startStr, den_ngay: endStr });
             const htmlPage = `
       <div class="hdr-inner-an">
         <table style="width:100%; border:none;">
           <tr>
             <td style="width:50%; text-align:center; vertical-align:top; border:none; padding:0;">
               <div style="font-size:9.5pt;">SỞ GIÁO DỤC VÀ ĐÀO TẠO<br>THÀNH PHỐ HỒ CHÍ MINH</div>
-              <div style="font-size:9.5pt; font-weight:bold;">TRUNG TÂM GIÁO DỤC KỸ THUẬT<br>TỔNG HỢP VÀ HƯỚNG NGHIỆP<br><span style="text-decoration:underline;">LÊ THỊ HỒNG GẤM</span></div>
+              ${siTkPdf.tenTruongHeaderBlockHtml}
             </td>
             <td style="width:50%; text-align:center; vertical-align:top; border:none; padding:0;">
               <div style="font-size:9.5pt; font-weight:bold;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
@@ -1070,10 +1076,10 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
         </div>
         <div class="ft-right-an">
           <div style="font-style:italic; height: 18px; line-height: 18px; font-size:10pt;">${todayStr}</div>
-          <div style="font-weight:bold; margin-top:2px; font-size:10.5pt; text-transform:uppercase;">GIÁM ĐỐC</div>
+          <div style="font-weight:bold; margin-top:2px; font-size:10.5pt; text-transform:uppercase;">${siTkPdf.chucVuKyUpper}</div>
           <div style="font-style:italic; font-size:9.5pt;">(Ký, ghi rõ họ tên)</div>
           <div class="sig-space-an" style="height: 48px;"></div>
-          <div style="font-weight:bold; font-style:italic; font-size:11pt;">${currentData.quan_ly_name || quanLyName || 'Vũ Quốc Phong'}</div>
+          <div style="font-weight:bold; font-style:italic; font-size:11pt;">${siTkPdf.isNewPeriod ? siTkPdf.nguoiKy : (currentData.quan_ly_name || quanLyName || siTkPdf.nguoiKy)}</div>
         </div>
       </div>`;
 
@@ -1215,7 +1221,7 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
         try {
             const res = await api.get(`/api/baocao/export-an/?thang=${exportAnMonth}&nam=${exportAnYear}`);
             if (!res.data?.ok) return alert('Lỗi tải dữ liệu: ' + (res.data?.error || ''));
-            const { ngay_ban_tru: allNgay, data: dataByPhong, nam_hoc, nguoi_phu_trach, so_thang, so_nam } = res.data;
+            const { ngay_ban_tru: allNgay, data: dataByPhong, nam_hoc, nguoi_phu_trach, chuc_vu_ky: chucVuKyAn, so_thang, so_nam } = res.data;
 
             // Lọc ngày theo tuần được chọn
             const allWeekMons = computeWeekMondayStrs(exportAnMonth, exportAnYear);
@@ -1229,6 +1235,7 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
             });
             if (ngay_ban_tru.length === 0) return alert('Không có ngày bán trú nào trong các tuần đã chọn!');
             const numDays = ngay_ban_tru.length;
+            const siAnPdf = resolveSchoolInfo(systemStatus, ngay_ban_tru[ngay_ban_tru.length - 1] || { nam: so_nam, thang: so_thang });
             const todayStr = `TP Hồ Chí Minh, ngày ${new Date().getDate()} tháng ${new Date().getMonth() + 1} năm ${new Date().getFullYear()}`;
             const luuY = 'Lưu ý: HS di chuyển đến đúng vị trí/phòng ăn đã phân công; giữ gìn vệ sinh khu vực ăn và chấp hành điều động của thầy cô.';
             const fmtD = (iso) => { if (!iso) return ''; const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; };
@@ -1312,7 +1319,7 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                 }).join('');
                 return `<div class="room-block">
 <table class="hdr-inner-an"><tr>
-  <td class="hdr-school-an">Phân hiệu THPT<br><strong>Lê Thị Hồng Gấm</strong></td>
+  <td class="hdr-school-an">${siAnPdf.tenTruongHtml2Lines}</td>
   <td class="hdr-title-an">
     <h1>ĐIỂM DANH ĂN TRƯA</h1>
     <h2>NĂM HỌC ${nam_hoc}</h2>
@@ -1352,10 +1359,10 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
   </div>
   <div style="width: 45%; text-align: center;">
     <div style="font-style: italic; font-size: 8.5pt; height: 16px; line-height: 16px;">${todayStr}</div>
-    <div style="font-weight: bold; font-size: 9.5pt; text-transform: uppercase;">GIÁM ĐỐC</div>
+    <div style="font-weight: bold; font-size: 9.5pt; text-transform: uppercase;">${chucVuKyAn || siAnPdf.chucVuKyUpper}</div>
     <div style="font-style: italic; font-size: 8pt; margin-top: 2px;">(Ký và ghi rõ họ tên)</div>
     <div style="height: 42px;"></div>
-    <div style="font-weight: bold; font-style: italic; font-size: 9.5pt;">${nguoi_phu_trach || 'Vũ Quốc Phong'}</div>
+    <div style="font-weight: bold; font-style: italic; font-size: 9.5pt;">${nguoi_phu_trach || siAnPdf.nguoiKy}</div>
   </div>
 </div>
 </div>`;
@@ -1497,7 +1504,7 @@ body { font-family:'Times New Roman',Times,serif; font-size:8pt; color:#000; bac
         try {
             const res = await api.get(`/api/baocao/export-ngu/?thang=${exportNguMonth}&nam=${exportNguYear}`);
             if (!res.data?.ok) return alert('Lỗi tải dữ liệu: ' + (res.data?.error || ''));
-            const { ngay_ban_tru: allNgay, data: dataByPhong, nam_hoc, nguoi_phu_trach, so_thang, so_nam } = res.data;
+            const { ngay_ban_tru: allNgay, data: dataByPhong, nam_hoc, nguoi_phu_trach, chuc_vu_ky: chucVuKyNgu, so_thang, so_nam } = res.data;
 
             // Lọc ngày theo tuần được chọn
             const allWeekMons = computeWeekMondayStrs(exportNguMonth, exportNguYear);
@@ -1511,6 +1518,7 @@ body { font-family:'Times New Roman',Times,serif; font-size:8pt; color:#000; bac
             });
             if (ngay_ban_tru.length === 0) return alert('Không có ngày bán trú nào trong các tuần đã chọn!');
             const numDays = ngay_ban_tru.length;
+            const siNguPdf = resolveSchoolInfo(systemStatus, ngay_ban_tru[ngay_ban_tru.length - 1] || { nam: so_nam, thang: so_thang });
             const todayStr = `TP Hồ Chí Minh, ngày ${new Date().getDate()} tháng ${new Date().getMonth() + 1} năm ${new Date().getFullYear()}`;
             const luuY = 'Lưu ý: HS di chuyển đến đúng vị trí/phòng ngủ đã phân công; giữ trật tự giờ ngủ và chấp hành điều động của thầy cô.';
 
@@ -1601,7 +1609,7 @@ body { font-family:'Times New Roman',Times,serif; font-size:8pt; color:#000; bac
                 }).join('');
                 return `<div class="room-block">
 <table class="hdr-inner-an"><tr>
-  <td class="hdr-school-an" rowspan="2">Phân hiệu THPT<br><strong>Lê Thị Hồng Gấm</strong></td>
+  <td class="hdr-school-an" rowspan="2">${siNguPdf.tenTruongHtml2Lines}</td>
   <td class="hdr-title-an"><h1>ĐIỂM DANH NGỦ TRƯA</h1></td></tr><tr>
   <td class="hdr-title-an"><h2>NĂM HỌC ${nam_hoc}</h2>
     <div class="nh-an">Thời gian: 11g45–13g15 &nbsp;|&nbsp; Tháng ${so_thang}/${so_nam} &nbsp;|&nbsp; Phòng ngủ: ${ma_phong} &nbsp;|&nbsp; Tổng: ${numDays} buổi ngủ</div>
@@ -1639,10 +1647,10 @@ body { font-family:'Times New Roman',Times,serif; font-size:8pt; color:#000; bac
   </div>
   <div style="width: 45%; text-align: center;">
     <div style="font-style: italic; font-size: 8.5pt; height: 16px; line-height: 16px;">${todayStr}</div>
-    <div style="font-weight: bold; font-size: 9.5pt; text-transform: uppercase;">GIÁM ĐỐC</div>
+    <div style="font-weight: bold; font-size: 9.5pt; text-transform: uppercase;">${chucVuKyNgu || siNguPdf.chucVuKyUpper}</div>
     <div style="font-style: italic; font-size: 8pt; margin-top: 2px;">(Ký và ghi rõ họ tên)</div>
     <div style="height: 42px;"></div>
-    <div style="font-weight: bold; font-style: italic; font-size: 9.5pt;">${nguoi_phu_trach || 'Vũ Quốc Phong'}</div>
+    <div style="font-weight: bold; font-style: italic; font-size: 9.5pt;">${nguoi_phu_trach || siNguPdf.nguoiKy}</div>
   </div>
 </div>
 </div>`;
@@ -1930,6 +1938,7 @@ body { font-family:'Times New Roman',Times,serif; font-size:8pt; color:#000; bac
             };
 
             const todayStr = `TP Hồ Chí Minh, ngày ${new Date().getDate()} tháng ${new Date().getMonth() + 1} năm ${new Date().getFullYear()}`;
+            const siSpecial = resolveSchoolInfo(systemStatus, specialDate);
 
             const phongCodes = Object.keys(byPhong).sort();
             const htmlPages = phongCodes.flatMap(ma_phong => {
@@ -1977,7 +1986,7 @@ body { font-family:'Times New Roman',Times,serif; font-size:8pt; color:#000; bac
 
                     return `<div class="room-block">
 <table class="hdr-inner"><tr>
-  <td class="hdr-school" rowspan="2">Phân hiệu THPT<br><strong>Lê Thị Hồng Gấm</strong></td>
+  <td class="hdr-school" rowspan="2">${siSpecial.tenTruongHtml2Lines}</td>
   <td class="hdr-title"><h1>ĐIỂM DANH ${loaiLabel}</h1></td>
 </tr><tr><td class="hdr-title">
   <h2>NĂM HỌC ${namHoc} &nbsp;|&nbsp; ĐẶC BIỆT${pageLabel}</h2>
@@ -2004,10 +2013,10 @@ body { font-family:'Times New Roman',Times,serif; font-size:8pt; color:#000; bac
   </div>
   <div style="width: 45%; text-align: center;">
     <div style="font-style: italic; font-size: 9.5pt; height: 19px; line-height: 19px;">${todayStr}</div>
-    <div style="font-weight: bold; font-size: 10.5pt; text-transform: uppercase;">GIÁM ĐỐC</div>
+    <div style="font-weight: bold; font-size: 10.5pt; text-transform: uppercase;">${siSpecial.chucVuKyUpper}</div>
     <div style="font-style: italic; font-size: 9pt; margin-top: 2px;">(Ký và ghi rõ họ tên)</div>
     <div style="height: 50px;"></div>
-    <div style="font-weight: bold; font-style: italic; font-size: 10.5pt;">${nguoiPhuTrach || 'Vũ Quốc Phong'}</div>
+    <div style="font-weight: bold; font-style: italic; font-size: 10.5pt;">${siSpecial.isNewPeriod ? siSpecial.nguoiKy : (nguoiPhuTrach || siSpecial.nguoiKy)}</div>
   </div>
 </div>
 </div>`;
@@ -2232,9 +2241,11 @@ ${htmlPages}
                 ''
             ];
 
+            const siThLopEx = resolveSchoolInfo(systemStatus, (thLopDenNgay || thLopTuNgay) ? { tu_ngay: thLopTuNgay, den_ngay: thLopDenNgay } : { nam: so_nam, thang: so_thang });
+            const tenTruongThLopEx = thLopData?.ten_truong || siThLopEx.tenTruongUpper;
             const aoa = [
                 ['SỞ GIÁO DỤC VÀ ĐÀO TẠO TP. HỒ CHÍ MINH', '', '', '', '', 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', '', '', ''],
-                ['TRƯỜNG THPT LÊ THỊ HỒNG GẤM', '', '', '', '', 'Độc lập - Tự do - Hạnh phúc', '', '', ''],
+                [tenTruongThLopEx, '', '', '', '', 'Độc lập - Tự do - Hạnh phúc', '', '', ''],
                 ['BỘ PHẬN BÁN TRÚ', '', '', '', '', '', '', '', ''],
                 [],
                 [titleText + rangeText],
@@ -2316,7 +2327,8 @@ ${htmlPages}
 
     const exportThLopPDF = () => {
         if (!thLopData) return;
-        const { data, so_thang, so_nam, nam_hoc, nguoi_phu_trach } = thLopData;
+        const { data, so_thang, so_nam, nam_hoc, nguoi_phu_trach, ten_truong: thLopTenTruong, chuc_vu_ky: thLopChucVuKy } = thLopData;
+        const siThLopPdf = resolveSchoolInfo(systemStatus, (thLopDenNgay || thLopTuNgay) ? { tu_ngay: thLopTuNgay, den_ngay: thLopDenNgay } : { nam: so_nam, thang: so_thang });
         const filteredData = thLopSelected ? data.filter(h => h.lop === thLopSelected) : data;
         if (!filteredData || filteredData.length === 0) { alert('Không có dữ liệu!'); return; }
 
@@ -2368,7 +2380,7 @@ ${htmlPages}
   <tr>
     <td style="width: 45%; text-align: center; vertical-align: top; border: none; padding: 0;">
       <div style="font-size: 8.5pt; text-transform: uppercase;">SỞ GIÁO DỤC VÀ ĐÀO TẠO TP. HỒ CHÍ MINH</div>
-      <div style="font-size: 9.5pt; font-weight: bold; text-transform: uppercase;">TRƯỜNG THPT LÊ THỊ HỒNG GẤM</div>
+      <div style="font-size: 9.5pt; font-weight: bold; text-transform: uppercase;">${thLopTenTruong || siThLopPdf.tenTruongUpper}</div>
       <div style="font-size: 8pt; font-weight: bold; margin-top: 1px;">BỘ PHẬN BÁN TRÚ</div>
       <div style="border-top: 1px solid #000; width: 80px; margin: 3px auto 0;"></div>
     </td>
@@ -2428,10 +2440,10 @@ ${htmlPages}
   </div>
   <div style="width: 45%; text-align: center;">
     <div style="font-style: italic; font-size: 8pt; height: 14px; line-height: 14px;">${todayStr}</div>
-    <div style="font-weight: bold; font-size: 8.5pt; text-transform: uppercase;">GIÁM ĐỐC</div>
+    <div style="font-weight: bold; font-size: 8.5pt; text-transform: uppercase;">${thLopChucVuKy || siThLopPdf.chucVuKyUpper}</div>
     <div style="font-style: italic; font-size: 7.5pt; margin-top: 2px;">(Ký và ghi rõ họ tên)</div>
     <div style="height: 40px;"></div>
-    <div style="font-weight: bold; font-style: italic; font-size: 8.5pt;">${nguoi_phu_trach || 'Vũ Quốc Phong'}</div>
+    <div style="font-weight: bold; font-style: italic; font-size: 8.5pt;">${nguoi_phu_trach || siThLopPdf.nguoiKy}</div>
   </div>
 </div>
 </div>`;
@@ -2509,13 +2521,14 @@ body{font-family:'Times New Roman',Times,serif;font-size:8.8pt;color:#000;backgr
         <td class="tc"></td>
       </tr>`;
 
+            const siGvPdf = resolveSchoolInfo(systemStatus, { tu_ngay: tuNgayGV, den_ngay: denNgayGV });
             const htmlPage = `
       <div class="hdr-inner-an">
         <table style="width:100%; border:none;">
           <tr>
             <td style="width:50%; text-align:center; vertical-align:top; border:none; padding:0;">
               <div style="font-size:9.5pt;">SỞ GIÁO DỤC VÀ ĐÀO TẠO<br>THÀNH PHỐ HỒ CHÍ MINH</div>
-              <div style="font-size:9.5pt; font-weight:bold;">TRUNG TÂM GIÁO DỤC KỸ THUẬT<br>TỔNG HỢP VÀ HƯỚNG NGHIỆP<br><span style="text-decoration:underline;">LÊ THỊ HỒNG GẤM</span></div>
+              ${siGvPdf.tenTruongHeaderBlockHtml}
             </td>
             <td style="width:50%; text-align:center; vertical-align:top; border:none; padding:0;">
               <div style="font-size:9.5pt; font-weight:bold;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
@@ -2559,10 +2572,10 @@ body{font-family:'Times New Roman',Times,serif;font-size:8.8pt;color:#000;backgr
         </div>
         <div class="ft-right-an">
           <div style="font-style:italic; height: 18px; line-height: 18px; font-size:10pt;">${todayStr}</div>
-          <div style="font-weight:bold; margin-top:2px; font-size:10.5pt; text-transform:uppercase;">GIÁM ĐỐC</div>
+          <div style="font-weight:bold; margin-top:2px; font-size:10.5pt; text-transform:uppercase;">${siGvPdf.chucVuKyUpper}</div>
           <div style="font-style:italic; font-size:9.5pt;">(Ký, ghi rõ họ tên)</div>
           <div class="sig-space-an" style="height: 48px;"></div>
-          <div style="font-weight:bold; font-style:italic; font-size:11pt;">${quanLyName || 'Vũ Quốc Phong'}</div>
+          <div style="font-weight:bold; font-style:italic; font-size:11pt;">${siGvPdf.isNewPeriod ? siGvPdf.nguoiKy : (quanLyName || siGvPdf.nguoiKy)}</div>
         </div>
       </div>`;
 
@@ -2812,7 +2825,10 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
             }
 
             const todayStr = `TP Hồ Chí Minh, ngày ${new Date().getDate()} tháng ${new Date().getMonth() + 1} năm ${new Date().getFullYear()}`;
-            const managerName = quanLyName || (user?.fullname?.trim() ? user.fullname : (user?.username || ''));
+            const siGvCong = resolveSchoolInfo(systemStatus, { tu_ngay: tuNgayGV, den_ngay: denNgayGV });
+            const managerName = siGvCong.isNewPeriod
+                ? siGvCong.nguoiKy
+                : (quanLyName || siGvCong.nguoiKy);
 
             const renderPage = (title, theadHtml, tbodyHtml) => `
             <div class="page">
@@ -2821,7 +2837,7 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                     <tr>
                         <td style="width:50%; text-align:center; vertical-align:top; border:none; padding:0;">
                         <div style="font-size:10pt;">SỞ GIÁO DỤC VÀ ĐÀO TẠO<br>THÀNH PHỐ HỒ CHÍ MINH</div>
-                        <div style="font-size:10pt; font-weight:bold;">TRUNG TÂM GIÁO DỤC KỸ THUẬT<br>TỔNG HỢP VÀ HƯỚNG NGHIỆP<br><span style="text-decoration:underline;">LÊ THỊ HỒNG GẤM</span></div>
+                        ${siGvCong.tenTruongHeaderBlockHtml}
                         </td>
                         <td style="width:50%; text-align:center; vertical-align:top; border:none; padding:0;">
                         <div style="font-size:10pt; font-weight:bold;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
@@ -2850,10 +2866,10 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                     </div>
                     <div class="ft-right-an">
                         <div style="font-style:italic; height: 20px; line-height: 20px;">${todayStr}</div>
-                        <div style="font-weight:bold; margin-top:2px;">GIÁM ĐỐC</div>
+                        <div style="font-weight:bold; margin-top:2px;">${siGvCong.chucVuKyUpper}</div>
                         <div style="font-style:italic; font-size:10pt;">(Ký, ghi rõ họ tên)</div>
                         <div class="sig-space-an" style="height: 55px;"></div>
-                        <div style="font-weight:bold; font-style:italic; font-size:11pt;">${managerName || 'Vũ Quốc Phong'}</div>
+                        <div style="font-weight:bold; font-style:italic; font-size:11pt;">${managerName}</div>
                     </div>
                 </div>
             </div>`;
@@ -3176,12 +3192,13 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
             @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
         `;
 
+        const siHsVang = resolveSchoolInfo(systemStatus, hsVangDate);
         const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>DS_HS_Vang_${hsVangDate}</title><style>${css}</style></head><body>
             <table style="width:100%; border:none; margin-bottom:8px;">
                 <tr>
                     <td style="width:45%; text-align:center; vertical-align:top; border:none; padding:0;">
                         <div style="font-size:9.5pt; text-transform:uppercase;">SỞ GIÁO DỤC VÀ ĐÀO TẠO TP.HCM</div>
-                        <div style="font-size:10pt; font-weight:bold; text-transform:uppercase;">PHÂN HIỆU THPT LÊ THI HỒNG GẤM</div>
+                        <div style="font-size:10pt; font-weight:bold; text-transform:uppercase;">${hsVangData?.ten_truong || siHsVang.tenTruongUpper}</div>
                         <div style="border-top:1px solid #333; width:60px; margin:4px auto 0;"></div>
                     </td>
                     <td style="width:55%; text-align:center; vertical-align:top; border:none; padding:0;">
@@ -3212,10 +3229,10 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                 </div>
                 <div style="width:50%; text-align:center;">
                     <div style="font-size:9pt; font-style:italic;">TP. Hồ Chí Minh, ngày ${new Date().getDate()} tháng ${new Date().getMonth() + 1} năm ${new Date().getFullYear()}</div>
-                    <div style="font-size:9.5pt; font-weight:bold; text-transform:uppercase; margin-top:2px;">PHỤ TRÁCH BÁN TRÚ</div>
+                    <div style="font-size:9.5pt; font-weight:bold; text-transform:uppercase; margin-top:2px;">${hsVangData?.chuc_vu_ky || siHsVang.chucVuKyUpper}</div>
                     <div style="font-size:8.5pt; font-style:italic; margin-top:2px;">(Ký và ghi rõ họ tên)</div>
                     <div style="height:55px;"></div>
-                    <div style="font-size:10pt; font-weight:bold;">${hsVangData?.nguoi_phu_trach || 'Vũ Quốc Phong'}</div>
+                    <div style="font-size:10pt; font-weight:bold;">${hsVangData?.nguoi_phu_trach || siHsVang.nguoiKy}</div>
                 </div>
             </div>
             <script>window.onload=function(){setTimeout(window.print,400);};</script>
@@ -3236,10 +3253,12 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
             return alert('Không có dữ liệu học sinh vắng / phép để xuất Excel!');
         }
         const wb = XLSX.utils.book_new();
+        const siHsVangEx = resolveSchoolInfo(systemStatus, hsVangDate);
+        const schoolHeaderHsVang = `${hsVangData?.ten_truong || siHsVangEx.tenTruongUpper} - BÁN TRÚ`;
 
         if (hasAn) {
             const wsDataAn = [
-                ['PHÂN HIỆU THPT LÊ THỊ HỒNG GẤM - BÁN TRÚ'],
+                [schoolHeaderHsVang],
                 [`DANH SÁCH HỌC SINH VẮNG / NGHỈ PHÉP - CA ĂN TRƯA (NGÀY ${hsVangDate})`],
                 [`Lớp: ${hsVangLop || 'Tất cả'} | Phòng: ${hsVangPhong || 'Tất cả'} | Trạng thái: ${hsVangStatus === 'vang' ? 'Chỉ vắng' : (hsVangStatus === 'phep' ? 'Chỉ phép' : 'Tất cả')}`],
                 [],
@@ -3270,7 +3289,7 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
 
         if (hasNgu) {
             const wsDataNgu = [
-                ['PHÂN HIỆU THPT LÊ THỊ HỒNG GẤM - BÁN TRÚ'],
+                [schoolHeaderHsVang],
                 [`DANH SÁCH HỌC SINH VẮNG / NGHỈ PHÉP - CA NGỦ TRƯA (NGÀY ${hsVangDate})`],
                 [`Lớp: ${hsVangLop || 'Tất cả'} | Phòng: ${hsVangPhong || 'Tất cả'} | Trạng thái: ${hsVangStatus === 'vang' ? 'Chỉ vắng' : (hsVangStatus === 'phep' ? 'Chỉ phép' : 'Tất cả')}`],
                 [],
@@ -3324,9 +3343,11 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                     hs_phep: r.hs_phep,
                     ghi_chu: r.ghi_chu || ''
                 })));
+                const siSa = resolveSchoolInfo(systemStatus, (targetDen || targetTu) ? { tu_ngay: targetTu, den_ngay: targetDen } : { nam: targetYear, thang: targetMonth });
                 if (d.nguoi_lap_bang) setSuatAnNguoiLap(d.nguoi_lap_bang);
                 if (d.dai_dien_cong_ty) setSuatAnDaiDienCT(d.dai_dien_cong_ty);
-                if (d.giam_doc) setSuatAnGiamDoc(d.giam_doc);
+                setSuatAnGiamDoc(d.giam_doc || siSa.nguoiKy);
+                setSuatAnChucVuKy(d.chuc_vu_ky || siSa.chucVuKyUpper);
                 if (d.dia_danh) setSuatAnDiaDanh(d.dia_danh);
                 if (d.so_gd) setSuatAnSoGD(d.so_gd);
                 if (d.ten_truong) {
@@ -3334,6 +3355,8 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                         ? d.ten_truong
                         : `TRƯỜNG THPT ${d.ten_truong}`;
                     setSuatAnTenTruong(fullTen);
+                } else {
+                    setSuatAnTenTruong(siSa.tenTruongUpper);
                 }
                 if (d.bo_phan) setSuatAnBoPhan(d.bo_phan);
             } else {
@@ -3410,6 +3433,7 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
             </tr>`;
         }).join('');
 
+        const siSaPdf = resolveSchoolInfo(systemStatus, (suatAnDenNgay || suatAnTuNgay) ? { tu_ngay: suatAnTuNgay, den_ngay: suatAnDenNgay } : { nam: suatAnYear, thang: suatAnMonth });
         const todayStr = suatAnNgayKy || `${suatAnDiaDanh || 'Thành phố Hồ Chí Minh'}, ngày ${new Date().getDate()} tháng ${new Date().getMonth() + 1} năm ${new Date().getFullYear()}`;
 
         const htmlPage = `
@@ -3418,7 +3442,7 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
             <tr>
               <td style="width:48%; text-align:center; vertical-align:top; border:none; padding:0;">
                 <div style="font-size:9.5pt; text-transform:uppercase; letter-spacing:0.2px;">${suatAnSoGD || 'SỞ GIÁO DỤC VÀ ĐÀO TẠO TP. HỒ CHÍ MINH'}</div>
-                <div style="font-size:10.5pt; font-weight:bold; text-transform:uppercase; margin-top:2px;">${suatAnTenTruong || 'TRƯỜNG THPT LÊ THI HỒNG GẤM'}</div>
+                <div style="font-size:10.5pt; font-weight:bold; text-transform:uppercase; margin-top:2px;">${suatAnTenTruong || siSaPdf.tenTruongUpper}</div>
                 <div style="font-size:10pt; font-weight:bold; text-transform:uppercase; margin-top:2px;">${suatAnBoPhan || 'BỘ PHẬN BÁN TRÚ'}</div>
                 <div style="border-top:1px solid #000; width:75px; margin:4px auto 0;"></div>
               </td>
@@ -3477,10 +3501,10 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                   <div style="font-weight: bold; font-size: 11pt;">${suatAnDaiDienCT || 'Lê Thị Ngọc Bích'}</div>
                 </td>
                 <td style="width: 33.33%; vertical-align: top; border: none; padding: 0;">
-                  <div style="font-weight: bold; font-size: 10.5pt; text-transform: uppercase;">GIÁM ĐỐC</div>
+                  <div style="font-weight: bold; font-size: 10.5pt; text-transform: uppercase;">${suatAnChucVuKy || siSaPdf.chucVuKyUpper}</div>
                   <div style="font-size: 9.5pt; font-style: italic; color: #444;">(Ký, đóng dấu, ghi rõ họ tên)</div>
                   <div style="height: 75px;"></div>
-                  <div style="font-weight: bold; font-size: 11pt;">${suatAnGiamDoc || 'Vũ Quốc Phong'}</div>
+                  <div style="font-weight: bold; font-size: 11pt;">${suatAnGiamDoc || siSaPdf.nguoiKy}</div>
                 </td>
               </tr>
             </table>
@@ -3514,9 +3538,10 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
             ? `(Từ ngày ${formatDateDMY(suatAnTuNgay)} đến ngày ${formatDateDMY(suatAnDenNgay)})`
             : '';
 
+        const siSaEx = resolveSchoolInfo(systemStatus, (suatAnDenNgay || suatAnTuNgay) ? { tu_ngay: suatAnTuNgay, den_ngay: suatAnDenNgay } : { nam: suatAnYear, thang: suatAnMonth });
         const aoa = [
             [suatAnSoGD || 'SỞ GIÁO DỤC VÀ ĐÀO TẠO TP. HỒ CHÍ MINH', '', '', 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM'],
-            [suatAnTenTruong || 'TRƯỜNG THPT LÊ THI HỒNG GẤM', '', '', 'Độc lập - Tự do - Hạnh phúc'],
+            [suatAnTenTruong || siSaEx.tenTruongUpper, '', '', 'Độc lập - Tự do - Hạnh phúc'],
             [suatAnBoPhan || 'BỘ PHẬN BÁN TRÚ', '', '', ''],
             ['', '', '', ''],
             [title, '', '', '', ''],
@@ -3551,12 +3576,12 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
 
         const dateLine = suatAnNgayKy || `${suatAnDiaDanh || 'Thành phố Hồ Chí Minh'}, ngày ${new Date().getDate()} tháng ${new Date().getMonth() + 1} năm ${new Date().getFullYear()}`;
         aoa.push(['', '', '', dateLine, '']);
-        aoa.push(['Người lập bảng', '', 'ĐẠI DIỆN CÔNG TY', '', 'GIÁM ĐỐC']);
+        aoa.push(['Người lập bảng', '', 'ĐẠI DIỆN CÔNG TY', '', suatAnChucVuKy || siSaEx.chucVuKyUpper]);
         aoa.push(['(Ký, ghi rõ họ tên)', '', '(Ký, đóng dấu, ghi rõ họ tên)', '', '(Ký, đóng dấu, ghi rõ họ tên)']);
         aoa.push(['', '', '', '', '']);
         aoa.push(['', '', '', '', '']);
         aoa.push(['', '', '', '', '']);
-        aoa.push([suatAnNguoiLap || 'Mai Quỳnh Châu', '', suatAnDaiDienCT || 'Lê Thị Ngọc Bích', '', suatAnGiamDoc || 'Vũ Quốc Phong']);
+        aoa.push([suatAnNguoiLap || 'Mai Quỳnh Châu', '', suatAnDaiDienCT || 'Lê Thị Ngọc Bích', '', suatAnGiamDoc || siSaEx.nguoiKy]);
 
         const ws = XLSX.utils.aoa_to_sheet(aoa);
 
@@ -5864,7 +5889,16 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                                         />
                                     </div>
                                     <div>
-                                        <label style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b' }}>Giám đốc:</label>
+                                        <label style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b' }}>Chức danh ký duyệt:</label>
+                                        <input
+                                            type="text"
+                                            value={suatAnChucVuKy}
+                                            onChange={e => setSuatAnChucVuKy(e.target.value)}
+                                            style={{ width: '100%', padding: '5px 8px', borderRadius: 5, border: '1px solid #cbd5e1', fontSize: '0.85rem', fontWeight: 600, marginTop: 3 }}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b' }}>Người ký duyệt ({suatAnChucVuKy || 'Phó Hiệu Trưởng'}):</label>
                                         <input
                                             type="text"
                                             value={suatAnGiamDoc}
@@ -5874,7 +5908,7 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                                     </div>
                                 </div>
                                 <div style={{ marginTop: 8 }}>
-                                    <label style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b' }}>Địa danh / Ngày ký (dòng trên chức danh Giám đốc):</label>
+                                    <label style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b' }}>Địa danh / Ngày ký (dòng trên chức danh {suatAnChucVuKy || 'người ký duyệt'}):</label>
                                     <input
                                         type="text"
                                         placeholder="Mặc định: Thành phố Hồ Chí Minh, ngày ... tháng ... năm ..."

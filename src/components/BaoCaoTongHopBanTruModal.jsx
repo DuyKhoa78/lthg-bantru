@@ -3,6 +3,8 @@ import * as XLSX from 'xlsx';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import { docSoThanhChu, formatDateDMY, getSortNames, removeAccents } from '../utils/stringUtils';
+import { resolveSchoolInfo } from '../utils/schoolInfo';
+import { useAuth } from '../hooks/useAuth';
 import api from '../services/api';
 import './BaoCaoTongHopBanTruModal.css';
 
@@ -69,6 +71,11 @@ export default function BaoCaoTongHopBanTruModal({
   quanLyName = 'Vũ Quốc Phong',
   keToanName = 'Trần Thị Hồng Cẩm',
 }) {
+  const { systemStatus } = useAuth();
+  const schoolInfo = resolveSchoolInfo(systemStatus, { tu_ngay: tuNgay, den_ngay: denNgay });
+  const effectiveSignerTitle = schoolInfo.chucVuKyUpper;
+  const effectiveSignerTitleCase = schoolInfo.chucVuKy;
+  const effectiveSignerName = schoolInfo.isNewPeriod ? schoolInfo.nguoiKy : (quanLyName || schoolInfo.nguoiKy);
   const [activeSubTab, setActiveSubTab] = useState('tong_hop'); // 'tong_hop' | 'tinh_cong_an' | 'tinh_cong_ngu'
   const [tableData, setTableData] = useState(() => sortGvByName(INITIAL_CB_GV_NV));
   const [donGiaAn, setDonGiaAn] = useState(100000);
@@ -472,8 +479,8 @@ export default function BaoCaoTongHopBanTruModal({
     <body>
       <div class="hdr">
         <div class="hdr-col">
-          <div class="hdr-top">SỞ GIÁO DỤC VÀ ĐÀO TẠO TP. HỒ CHÍ MINH</div>
-          <div class="hdr-bold">TRƯỜNG THPT LÊ THỊ HỒNG GẤM</div>
+          <div class="hdr-top">${schoolInfo.soGD}</div>
+          <div class="hdr-bold">${schoolInfo.tenTruongUpper}</div>
         </div>
         <div class="hdr-col">
           <div class="hdr-bold">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
@@ -523,10 +530,10 @@ export default function BaoCaoTongHopBanTruModal({
         </div>
         <div class="ft-col">
           <div style="font-style:italic;">${todayStr}</div>
-          <div class="hdr-bold">GIÁM ĐỐC</div>
+          <div class="hdr-bold">${effectiveSignerTitle}</div>
           <div style="font-style:italic;font-size:8.5pt;">(Ký, ghi rõ họ tên)</div>
           <div class="sig-space"></div>
-          <div class="hdr-bold">${quanLyName || 'Vũ Quốc Phong'}</div>
+          <div class="hdr-bold">${effectiveSignerName}</div>
         </div>
       </div>
     </body></html>`;
@@ -687,8 +694,8 @@ export default function BaoCaoTongHopBanTruModal({
     ];
 
     const aoa = [
-      ['SỞ GIÁO DỤC VÀ ĐÀO TẠO TP. HỒ CHÍ MINH', '', '', '', '', '', 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM'],
-      ['TRƯỜNG THPT LÊ THỊ HỒNG GẤM', '', '', '', '', '', 'Độc lập - Tự do - Hạnh phúc'],
+      [schoolInfo.soGD, '', '', '', '', '', 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM'],
+      [schoolInfo.tenTruongUpper, '', '', '', '', '', 'Độc lập - Tự do - Hạnh phúc'],
       [],
       [`BẢNG TỔNG HỢP CB-GV-NV THAM GIA CÔNG TÁC BÁN TRÚ NH ${namHoc} (${tuDMY}-${denDMY})`],
       [],
@@ -699,10 +706,10 @@ export default function BaoCaoTongHopBanTruModal({
       [`Bằng chữ: ${wordsTotal}`],
       [],
       ['', '', '', '', '', '', '', '', todayStr],
-      ['Người lập', '', '', '', '', '', '', '', 'GIÁM ĐỐC'],
+      ['Người lập', '', '', '', '', '', '', '', effectiveSignerTitle],
       [],
       [],
-      [keToanName || 'Trần Thị Hồng Cẩm', '', '', '', '', '', '', '', quanLyName || 'Vũ Quốc Phong'],
+      [keToanName || 'Trần Thị Hồng Cẩm', '', '', '', '', '', '', '', effectiveSignerName],
     ];
 
     const wb = XLSX.utils.book_new();
@@ -794,9 +801,9 @@ export default function BaoCaoTongHopBanTruModal({
         </div>
         <div class="ft-col">
           <div style="font-style:italic;">TPHCM, ngày ${new Date().getDate()} tháng ${new Date().getMonth() + 1} năm ${new Date().getFullYear()}</div>
-          <div style="font-weight:bold;margin-top:2px;">Giám Đốc</div>
+          <div style="font-weight:bold;margin-top:2px;">${effectiveSignerTitleCase}</div>
           <div class="sig-space"></div>
-          <div style="font-weight:bold;">${quanLyName || 'Vũ Quốc Phong'}</div>
+          <div style="font-weight:bold;">${effectiveSignerName}</div>
         </div>
       </div>
       <script>window.onload=function(){setTimeout(window.print,400);}</script>
@@ -852,8 +859,8 @@ export default function BaoCaoTongHopBanTruModal({
       ...dataRows,
       totalRow,
       [],
-      ['Người lập', '', '', '', 'Giám Đốc'],
-      [keToanName || 'Trần Thị Hồng Cẩm', '', '', '', quanLyName || 'Vũ Quốc Phong'],
+      ['Người lập', '', '', '', effectiveSignerTitleCase],
+      [keToanName || 'Trần Thị Hồng Cẩm', '', '', '', effectiveSignerName],
     ];
 
     const wb = XLSX.utils.book_new();
@@ -941,9 +948,9 @@ export default function BaoCaoTongHopBanTruModal({
         </div>
         <div class="ft-col">
           <div style="font-style:italic;">TPHCM, ngày ${new Date().getDate()} tháng ${new Date().getMonth() + 1} năm ${new Date().getFullYear()}</div>
-          <div style="font-weight:bold;margin-top:2px;">Giám Đốc</div>
+          <div style="font-weight:bold;margin-top:2px;">${effectiveSignerTitleCase}</div>
           <div class="sig-space"></div>
-          <div style="font-weight:bold;">${quanLyName || 'Vũ Quốc Phong'}</div>
+          <div style="font-weight:bold;">${effectiveSignerName}</div>
         </div>
       </div>
       <script>window.onload=function(){setTimeout(window.print,400);}</script>
@@ -1000,8 +1007,8 @@ export default function BaoCaoTongHopBanTruModal({
       ...dataRows,
       totalRow,
       [],
-      ['Người lập', '', '', '', 'Giám Đốc'],
-      [keToanName || 'Trần Thị Hồng Cẩm', '', '', '', quanLyName || 'Vũ Quốc Phong'],
+      ['Người lập', '', '', '', effectiveSignerTitleCase],
+      [keToanName || 'Trần Thị Hồng Cẩm', '', '', '', effectiveSignerName],
     ];
 
     const wb = XLSX.utils.book_new();
@@ -1279,10 +1286,10 @@ export default function BaoCaoTongHopBanTruModal({
                 </div>
                 <div className="bcth-sig-col">
                   <div style={{ fontStyle: 'italic', fontSize: '0.88rem' }}>{todayStr}</div>
-                  <div className="bcth-sig-title">GIÁM ĐỐC</div>
+                  <div className="bcth-sig-title">{effectiveSignerTitle}</div>
                   <div style={{ fontStyle: 'italic', fontSize: '0.85rem' }}>(Ký, ghi rõ họ tên)</div>
                   <div className="bcth-sig-space"></div>
-                  <div className="bcth-sig-name">{quanLyName || 'Vũ Quốc Phong'}</div>
+                  <div className="bcth-sig-name">{effectiveSignerName}</div>
                 </div>
               </div>
             </div>

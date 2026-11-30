@@ -17,6 +17,12 @@ export default function CauHinh() {
     nam_hoc: '',
     nguoi_phu_trach: '',
     ten_truong: '',
+    ngay_ap_dung_ten_moi: '2026-12-01',
+    ten_truong_moi: 'Trường THCS và THPT Lê Thị Hồng Gấm',
+    chuc_vu_ky_moi: 'Phó Hiệu Trưởng',
+    nguoi_ky_moi: 'Huỳnh Đức Vịnh',
+    dia_chi_truong: '147 Pasteur, Phường Xuân Hòa, TP. Hồ Chí Minh',
+    ma_so_thue: '0305777633',
     ma_bao_mat_gv: 'BT789',
     bao_tri: false,
     thong_bao_bao_tri: '',
@@ -45,22 +51,28 @@ export default function CauHinh() {
         if (resCauHinh.data?.ok) {
           const { he_thong } = resCauHinh.data;
           if (he_thong) setHeThong({
-            nam_hoc:           (he_thong.nam_hoc && he_thong.nam_hoc !== '2025-2026') ? he_thong.nam_hoc : '2026-2027',
-            nguoi_phu_trach:   he_thong.nguoi_phu_trach   || '',
-            ten_truong:        he_thong.ten_truong         || '',
-            ma_bao_mat_gv:     he_thong.ma_bao_mat_gv      || 'BT789',
-            bao_tri:           Boolean(he_thong.bao_tri),
-            thong_bao_bao_tri: he_thong.thong_bao_bao_tri  || 'Hệ thống Quản lý Bán trú đang được bảo trì và nâng cấp định kỳ. Quý Thầy Cô vui lòng quay lại sau ít phút!',
-            thoi_gian_bao_tri: he_thong.thoi_gian_bao_tri  || 'Dự kiến hoàn tất trong 15-30 phút',
-            tien_an:           he_thong.tien_an !== undefined ? parseInt(he_thong.tien_an) : 35000,
-            phu_cap_truc_tbi:  he_thong.phu_cap_truc_tbi !== undefined ? parseInt(he_thong.phu_cap_truc_tbi) : 100000,
-            phu_cap_gs_ban_tru: he_thong.phu_cap_gs_ban_tru !== undefined ? parseInt(he_thong.phu_cap_gs_ban_tru) : 250000,
-            phu_cap_gs_an:     he_thong.phu_cap_gs_an !== undefined ? parseInt(he_thong.phu_cap_gs_an) : 100000,
-            phu_cap_y_te:      he_thong.phu_cap_y_te !== undefined ? parseInt(he_thong.phu_cap_y_te) : 70000,
-            gio_bat_dau_an:    he_thong.gio_bat_dau_an    || '10:55',
-            gio_ket_thuc_an:   he_thong.gio_ket_thuc_an   || '11:30',
-            gio_bat_dau_ngu:   he_thong.gio_bat_dau_ngu   || '11:20',
-            gio_ket_thuc_ngu:  he_thong.gio_ket_thuc_ngu  || '12:00',
+            nam_hoc:              (he_thong.nam_hoc && he_thong.nam_hoc !== '2025-2026') ? he_thong.nam_hoc : '2026-2027',
+            nguoi_phu_trach:      he_thong.nguoi_phu_trach      || 'Vũ Quốc Phong',
+            ten_truong:           he_thong.ten_truong           || 'LÊ THỊ HỒNG GẤM',
+            ngay_ap_dung_ten_moi: he_thong.ngay_ap_dung_ten_moi || '2026-12-01',
+            ten_truong_moi:       he_thong.ten_truong_moi       || 'Trường THCS và THPT Lê Thị Hồng Gấm',
+            chuc_vu_ky_moi:       he_thong.chuc_vu_ky_moi       || 'Phó Hiệu Trưởng',
+            nguoi_ky_moi:         he_thong.nguoi_ky_moi         || 'Huỳnh Đức Vịnh',
+            dia_chi_truong:       he_thong.dia_chi_truong       || '147 Pasteur, Phường Xuân Hòa, TP. Hồ Chí Minh',
+            ma_so_thue:           he_thong.ma_so_thue           || '0305777633',
+            ma_bao_mat_gv:        he_thong.ma_bao_mat_gv        || 'BT789',
+            bao_tri:              Boolean(he_thong.bao_tri),
+            thong_bao_bao_tri:    he_thong.thong_bao_bao_tri    || 'Hệ thống Quản lý Bán trú đang được bảo trì và nâng cấp định kỳ. Quý Thầy Cô vui lòng quay lại sau ít phút!',
+            thoi_gian_bao_tri:    he_thong.thoi_gian_bao_tri    || 'Dự kiến hoàn tất trong 15-30 phút',
+            tien_an:              he_thong.tien_an !== undefined ? parseInt(he_thong.tien_an) : 35000,
+            phu_cap_truc_tbi:     he_thong.phu_cap_truc_tbi !== undefined ? parseInt(he_thong.phu_cap_truc_tbi) : 100000,
+            phu_cap_gs_ban_tru:   he_thong.phu_cap_gs_ban_tru !== undefined ? parseInt(he_thong.phu_cap_gs_ban_tru) : 250000,
+            phu_cap_gs_an:        he_thong.phu_cap_gs_an !== undefined ? parseInt(he_thong.phu_cap_gs_an) : 100000,
+            phu_cap_y_te:         he_thong.phu_cap_y_te !== undefined ? parseInt(he_thong.phu_cap_y_te) : 70000,
+            gio_bat_dau_an:       he_thong.gio_bat_dau_an       || '10:55',
+            gio_ket_thuc_an:      he_thong.gio_ket_thuc_an      || '11:30',
+            gio_bat_dau_ngu:      he_thong.gio_bat_dau_ngu      || '11:20',
+            gio_ket_thuc_ngu:     he_thong.gio_ket_thuc_ngu     || '12:00',
           });
         }
         if (resUsers.data?.ok) {
@@ -135,7 +147,7 @@ export default function CauHinh() {
         <div className="page-header-left">
           <div className="breadcrumb"><Link to="/">Dashboard</Link><span className="breadcrumb-sep"><i className="fas fa-chevron-right"></i></span><span>Thiết lập</span></div>
           <h2><i className="fas fa-sliders-h" style={{ color: 'var(--primary)' }}></i> Thiết lập Hệ thống</h2>
-          <p>Cấu hình thông tin chung, năm học, Giám đốc và đơn giá bán trú.</p>
+          <p>Cấu hình thông tin trường, Phó Hiệu Trưởng ký duyệt (từ 01/12/2026), năm học và đơn giá bán trú.</p>
         </div>
         {canEdit && (
           <div className="page-header-actions">
@@ -150,12 +162,98 @@ export default function CauHinh() {
       <div className="cauhinh-grid">
         {/* Thông tin trường */}
         <div className="cauhinh-section">
-          <div className="cauhinh-section-header"><i className="fas fa-school"></i> Thông tin Trường</div>
+          <div className="cauhinh-section-header">
+            <i className="fas fa-school"></i> Thông tin Trường & Người ký duyệt
+          </div>
           <div className="cauhinh-section-body">
-            <div className="form-group">
-              <label className="form-label">Tên trường</label>
-              <input className="form-control" value={heThong.ten_truong} disabled={!canEdit} onChange={(e) => setHeThong({ ...heThong, ten_truong: e.target.value })} />
+            {/* Khối thông tin MỚI áp dụng từ ngày 01/12/2026 */}
+            <div style={{ background: '#eff6ff', border: '1.5px solid #93c5fd', borderRadius: 10, padding: '12px 14px', marginBottom: 14 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+                <strong style={{ color: '#1d4ed8', fontSize: '.9rem', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <i className="fas fa-certificate"></i> Áp dụng cho báo cáo & file xuất từ ngày
+                </strong>
+                <input
+                  type="date"
+                  className="form-control"
+                  style={{ width: 'auto', padding: '4px 10px', fontWeight: 700, color: '#1e40af', background: '#fff', borderColor: '#93c5fd', height: 32 }}
+                  value={heThong.ngay_ap_dung_ten_moi || '2026-12-01'}
+                  disabled={!canEdit}
+                  onChange={(e) => setHeThong({ ...heThong, ngay_ap_dung_ten_moi: e.target.value })}
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label" style={{ color: '#1e3a8a', fontWeight: 700 }}>Tên trường (từ 01/12 trở đi)</label>
+                <input
+                  className="form-control"
+                  style={{ fontWeight: 700, background: '#fff' }}
+                  value={heThong.ten_truong_moi}
+                  disabled={!canEdit}
+                  onChange={(e) => setHeThong({ ...heThong, ten_truong_moi: e.target.value })}
+                  placeholder="Trường THCS và THPT Lê Thị Hồng Gấm"
+                />
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div className="form-group">
+                  <label className="form-label" style={{ color: '#1e3a8a', fontWeight: 700 }}>Chức danh ký duyệt</label>
+                  <input
+                    className="form-control"
+                    style={{ background: '#fff', fontWeight: 600 }}
+                    value={heThong.chuc_vu_ky_moi}
+                    disabled={!canEdit}
+                    onChange={(e) => setHeThong({ ...heThong, chuc_vu_ky_moi: e.target.value })}
+                    placeholder="Phó Hiệu Trưởng"
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label" style={{ color: '#1e3a8a', fontWeight: 700 }}>Phó Hiệu Trưởng</label>
+                  <select
+                    className="form-control"
+                    style={{ background: '#fff', fontWeight: 700 }}
+                    value={heThong.nguoi_ky_moi}
+                    disabled={!canEdit}
+                    onChange={(e) => setHeThong({ ...heThong, nguoi_ky_moi: e.target.value })}
+                  >
+                    <option value="">-- Chọn Phó Hiệu Trưởng --</option>
+                    {!managers.some(m => m.fullname === (heThong.nguoi_ky_moi || 'Huỳnh Đức Vịnh')) && (
+                      <option value={heThong.nguoi_ky_moi || 'Huỳnh Đức Vịnh'}>
+                        {heThong.nguoi_ky_moi || 'Huỳnh Đức Vịnh'}
+                      </option>
+                    )}
+                    {managers.map(m => (
+                      <option key={m.id} value={m.fullname}>{m.fullname}{m.position ? ` (${m.position})` : ''}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 10 }}>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label" style={{ color: '#1e3a8a', fontWeight: 600 }}>Địa chỉ trường</label>
+                  <input
+                    className="form-control"
+                    style={{ background: '#fff' }}
+                    value={heThong.dia_chi_truong}
+                    disabled={!canEdit}
+                    onChange={(e) => setHeThong({ ...heThong, dia_chi_truong: e.target.value })}
+                    placeholder="147 Pasteur, Phường Xuân Hòa, TP. Hồ Chí Minh"
+                  />
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label" style={{ color: '#1e3a8a', fontWeight: 600 }}>Mã số thuế</label>
+                  <input
+                    className="form-control"
+                    style={{ background: '#fff' }}
+                    value={heThong.ma_so_thue}
+                    disabled={!canEdit}
+                    onChange={(e) => setHeThong({ ...heThong, ma_so_thue: e.target.value })}
+                    placeholder="0305777633"
+                  />
+                </div>
+              </div>
             </div>
+
             <div className="form-group">
               <label className="form-label">Năm học</label>
               <select className="form-control" value={heThong.nam_hoc || '2026-2027'} disabled={!canEdit} onChange={(e) => setHeThong({ ...heThong, nam_hoc: e.target.value })}>
@@ -167,14 +265,27 @@ export default function CauHinh() {
                 ))}
               </select>
             </div>
-            <div className="form-group">
-              <label className="form-label">Giám Đốc</label>
-              <select className="form-control" value={heThong.nguoi_phu_trach} disabled={!canEdit} onChange={(e) => setHeThong({ ...heThong, nguoi_phu_trach: e.target.value })}>
-                <option value="">-- Chọn Giám đốc --</option>
-                {managers.map(m => (
-                  <option key={m.id} value={m.fullname}>{m.fullname}</option>
-                ))}
-              </select>
+
+            {/* Lưu trữ thông tin trước mốc 01/12 cho báo cáo/file xuất cũ */}
+            <div style={{ background: '#f8fafc', border: '1px dashed #cbd5e1', borderRadius: 10, padding: '10px 12px', marginTop: 10 }}>
+              <div style={{ fontSize: '.78rem', fontWeight: 700, color: '#64748b', marginBottom: 8 }}>
+                <i className="fas fa-history"></i> Thông tin lưu trữ trước ngày {heThong.ngay_ap_dung_ten_moi ? heThong.ngay_ap_dung_ten_moi.split('-').reverse().join('/') : '01/12/2026'} (báo cáo cũ)
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label" style={{ fontSize: '.8rem' }}>Tên trường cũ</label>
+                  <input className="form-control" value={heThong.ten_truong} disabled={!canEdit} onChange={(e) => setHeThong({ ...heThong, ten_truong: e.target.value })} />
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label" style={{ fontSize: '.8rem' }}>Giám Đốc (cũ)</label>
+                  <select className="form-control" value={heThong.nguoi_phu_trach} disabled={!canEdit} onChange={(e) => setHeThong({ ...heThong, nguoi_phu_trach: e.target.value })}>
+                    <option value="">-- Chọn Giám đốc --</option>
+                    {managers.map(m => (
+                      <option key={m.id} value={m.fullname}>{m.fullname}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
             </div>
           </div>
         </div>

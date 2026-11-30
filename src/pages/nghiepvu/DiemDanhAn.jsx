@@ -7,6 +7,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useAlert } from '../../hooks/useAlert.jsx';
 import { formatLopList, sortStudentsForRoom, splitStudentsByTeachers, isHTARoom, getHTAGroupNumber, HTA_DS_CONFIG } from '../../utils/stringUtils';
 import { matchStudentSearch } from '../../utils/qrUtils';
+import { resolveSchoolInfo } from '../../utils/schoolInfo';
 import BaoPhepModal from '../../components/BaoPhepModal';
 import QRScannerModal from '../../components/QRScannerModal';
 import BaoCaoTrucModal from '../../components/BaoCaoTrucModal';
@@ -55,7 +56,7 @@ const shiftDate = (baseIso, days) => {
 
 
 export default function DiemDanhAn() {
-    const { user } = useAuth();
+    const { user, systemStatus } = useAuth();
     const navigate = useNavigate();
     const isAdmin = Boolean(user?.role === 'admin' || user?.is_admin || user?.is_superuser);
     const isDutyStaff = Boolean(user?.role === 'giao_vien' || user?.role === 'hoc_vu');
@@ -1513,9 +1514,10 @@ body { font-family:'Times New Roman',Times,serif; font-size:11pt; color:#000; }
 </tr>`;
                 }).join('');
 
+                const siSpAn = resolveSchoolInfo(systemStatus, date);
                 return `<div class="room-block">
 <table class="hdr-inner"><tr>
-  <td class="hdr-school">Phân hiệu THPT<br><strong>Lê Thị Hồng Gấm</strong></td>
+  <td class="hdr-school">${siSpAn.tenTruongHtml2Lines}</td>
   <td class="hdr-title">
     <h1>ĐIỂM DANH ĂN TRƯA</h1>
     <h2>NĂM HỌC ${namHocCauHinh} &nbsp;|&nbsp; ĐẶC BIỆT${pageLabel}</h2>
@@ -1550,10 +1552,10 @@ body { font-family:'Times New Roman',Times,serif; font-size:11pt; color:#000; }
   </div>
   <div style="width: 45%; text-align: center;">
     <div style="font-style: italic; font-size: 9.5pt; height: 19px; line-height: 19px;">${todayStr}</div>
-    <div style="font-weight: bold; font-size: 10.5pt; text-transform: uppercase;">GIÁM ĐỐC</div>
+    <div style="font-weight: bold; font-size: 10.5pt; text-transform: uppercase;">${siSpAn.chucVuKyUpper}</div>
     <div style="font-style: italic; font-size: 9pt; margin-top: 2px;">(Ký và ghi rõ họ tên)</div>
     <div style="height: 50px;"></div>
-    <div style="font-weight: bold; font-style: italic; font-size: 10.5pt;">${nguoiPhuTrach || 'Vũ Quốc Phong'}</div>
+    <div style="font-weight: bold; font-style: italic; font-size: 10.5pt;">${siSpAn.isNewPeriod ? siSpAn.nguoiKy : (nguoiPhuTrach || siSpAn.nguoiKy)}</div>
   </div>
 </div>
 </div>`;
@@ -1678,7 +1680,8 @@ ${htmlPages}
             let aoa = [];
             let merges = [];
 
-            aoa.push(['Phân hiệu THPT', '', 'ĐIỂM DANH ĂN TRƯA', ...Array(NC - 3).fill('')]);
+            const siExAn = resolveSchoolInfo(systemStatus, { nam: exportYear, thang: exportMonth });
+            aoa.push([siExAn.isNewPeriod ? 'Trường THCS và THPT' : 'Phân hiệu THPT', '', 'ĐIỂM DANH ĂN TRƯA', ...Array(NC - 3).fill('')]);
             aoa.push(['Lê Thị Hồng Gấm', '', `NĂM HỌC ${namHocCauHinh}`, ...Array(NC - 3).fill('')]);
 
             const r2 = ['Thời gian bắt đầu ăn 11g00 đến 11g35', '', 'Thời gian nghỉ trưa: 11g45 13g00', '', `THÁNG ${exportMonth}/${exportYear} (${startDateStr} - ${endDateStr})`, '', '', t6Str, '', '', `${numDays} buổi ăn`, ...Array(NC - 11).fill('')];
@@ -1872,9 +1875,10 @@ ${htmlPages}
           <td class="col-ghichu-an"></td>
         </tr>`;
 
+                const siPrAn = resolveSchoolInfo(systemStatus, { nam: exportYear, thang: exportMonth });
                 return `<div class="room-block">
 <table class="hdr-inner-an"><tr>
-  <td class="hdr-school-an">Phân hiệu THPT<br><strong>Lê Thị Hồng Gấm</strong></td>
+  <td class="hdr-school-an">${siPrAn.tenTruongHtml2Lines}</td>
   <td class="hdr-title-an">
     <h1>ĐIỂM DANH ĂN TRƯA</h1>
     <h2>NĂM HỌC ${namHocCauHinh}${pageLabel}</h2>
@@ -1917,10 +1921,10 @@ ${htmlPages}
   </div>
   <div style="width: 45%; text-align: center;">
     <div style="font-style: italic; font-size: 9.5pt; height: 19px; line-height: 19px;">${todayStr}</div>
-    <div style="font-weight: bold; font-size: 10.5pt; text-transform: uppercase;">GIÁM ĐỐC</div>
+    <div style="font-weight: bold; font-size: 10.5pt; text-transform: uppercase;">${siPrAn.chucVuKyUpper}</div>
     <div style="font-style: italic; font-size: 9pt; margin-top: 2px;">(Ký và ghi rõ họ tên)</div>
     <div style="height: 50px;"></div>
-    <div style="font-weight: bold; font-style: italic; font-size: 10.5pt;">${nguoiPhuTrach || 'Vũ Quốc Phong'}</div>
+    <div style="font-weight: bold; font-style: italic; font-size: 10.5pt;">${siPrAn.isNewPeriod ? siPrAn.nguoiKy : (nguoiPhuTrach || siPrAn.nguoiKy)}</div>
   </div>
 </div>
 </div>`;

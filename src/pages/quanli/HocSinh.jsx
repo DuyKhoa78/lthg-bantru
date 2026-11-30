@@ -10,6 +10,7 @@ import ConfirmDialog from '../../components/ConfirmDialog';
 import { getSortNames, escapeHtml } from '../../utils/stringUtils';
 import { matchStudentSearch } from '../../utils/qrUtils';
 import { cacheInvalidateStudents } from '../../utils/cache';
+import { resolveSchoolInfo } from '../../utils/schoolInfo';
 import '../../styles/admin.css';
 
 const EMPTY_FORM = { ho_ten: '', lop: '', gioi_tinh: '', ma_phong_an: '', ma_phong_ngu: '', dang_hoc: true, ngay_vao: '', ngay_rut: '', ghi_chu: '', ma_bt: '' };
@@ -80,7 +81,7 @@ function formatVnDate(dateStr) {
 }
 
 export default function HocSinh() {
-    const { user } = useAuth();
+    const { user, systemStatus } = useAuth();
     const { showAlert, AlertUI } = useAlert();
 
     // ── Dữ liệu chính ──
@@ -385,11 +386,11 @@ export default function HocSinh() {
 
         const d = new Date();
         const todayStr = `Ngày ${d.getDate()} tháng ${d.getMonth() + 1} năm ${d.getFullYear()}`;
-        const tenTruong = cauhinh?.ten_truong || 'THPT LÊ THỊ HỒNG GẤM';
-        const namHoc = cauhinh?.nam_hoc || '2026-2027';
+        const si = resolveSchoolInfo({ ...systemStatus, ...cauhinh });
+        const namHoc = cauhinh?.nam_hoc || si.namHoc;
 
         const headerRows = [
-            [`TRƯỜNG ${tenTruong.toUpperCase()} - BỘ PHẬN QUẢN LÝ BÁN TRÚ`],
+            [`${si.tenTruongUpper} - BỘ PHẬN QUẢN LÝ BÁN TRÚ`],
             [targetLop ? `DANH SÁCH HỌC SINH BÁN TRÚ LỚP ${targetLop.toUpperCase()}` : 'DANH SÁCH TOÀN BỘ HỌC SINH BÁN TRÚ'],
             [`Năm học: ${namHoc} | Xuất ngày: ${todayStr} | Tổng số: ${list.length} học sinh (${list.filter(s => s.dang_hoc).length} đang học, ${list.filter(s => !s.dang_hoc).length} đã rút)`],
             [],
@@ -696,7 +697,8 @@ export default function HocSinh() {
     }
   `;
 
-    const generateClassHtml = (lop, students, namHoc, nguoiPhuTrach, todayStr, isPageBreak = false) => {
+    const generateClassHtml = (lop, students, namHoc, nguoiPhuTrach, todayStr, isPageBreak = false, schoolInfoArg = null) => {
+        const si = schoolInfoArg || resolveSchoolInfo({ ...systemStatus, ...cauhinh });
         const namCount = students.filter(s => s.gioi_tinh === 0).length;
         const nuCount = students.filter(s => s.gioi_tinh === 1).length;
         const isKeToan = user?.role === 'ke_toan' || user?.is_ke_toan;
@@ -719,7 +721,7 @@ export default function HocSinh() {
       <div class="hdr">
         <div class="hdr-left">
           <div class="hdr-line1">SỞ GIÁO DỤC VÀ ĐÀO TẠO TP. HỒ CHÍ MINH</div>
-          <div class="hdr-line2">TRUNG TÂM GD KT TH VÀ HN LÊ THỊ HỒNG GẤM</div>
+          <div class="hdr-line2">${si.isNewPeriod ? escapeHtml(si.tenTruongUpper) : 'TRUNG TÂM GD KT TH VÀ HN LÊ THỊ HỒNG GẤM'}</div>
           <div class="hdr-line3">Bộ phận Quản lý Bán trú</div>
         </div>
         <div class="hdr-right">
@@ -766,10 +768,10 @@ export default function HocSinh() {
         </div>
         <div class="sig-col">
           <div class="sig-date">${escapeHtml(todayStr)}</div>
-          <div class="sig-role">GIÁM ĐỐC</div>
+          <div class="sig-role">${escapeHtml(si.chucVuKyUpper)}</div>
           <div class="sig-hint">(Ký và ghi rõ họ tên)</div>
           <div class="sig-space"></div>
-          <div class="sig-name">${escapeHtml(nguoiPhuTrach)}</div>
+          <div class="sig-name">${escapeHtml(nguoiPhuTrach || si.nguoiKy)}</div>
         </div>
       </div>
     </div>
@@ -779,8 +781,9 @@ export default function HocSinh() {
     const handlePrintPdf = (targetLop) => {
         const d = new Date();
         const todayStr = `TP. Hồ Chí Minh, ngày ${d.getDate()} tháng ${d.getMonth() + 1} năm ${d.getFullYear()}`;
-        const namHoc = cauhinh?.nam_hoc || '2026-2027';
-        const nguoiPhuTrach = cauhinh?.nguoi_phu_trach || 'Vũ Quốc Phong';
+        const si = resolveSchoolInfo({ ...systemStatus, ...cauhinh });
+        const namHoc = cauhinh?.nam_hoc || si.namHoc;
+        const nguoiPhuTrach = si.nguoiKy;
 
         const classesToExport = targetLop ? [targetLop] : availableLops;
         if (classesToExport.length === 0) {
@@ -794,7 +797,7 @@ export default function HocSinh() {
                 students = students.filter(s => s.dang_hoc);
             }
             students.sort((a, b) => compareVietnameseNames(a.ho_ten, b.ho_ten));
-            return generateClassHtml(lop, students, namHoc, nguoiPhuTrach, todayStr, idx > 0);
+            return generateClassHtml(lop, students, namHoc, nguoiPhuTrach, todayStr, idx > 0, si);
         }).join('\n');
 
         const title = targetLop ? `Danh sách HS lớp ${targetLop}` : 'Tổng hợp danh sách học sinh bán trú tất cả các lớp';
@@ -827,8 +830,9 @@ export default function HocSinh() {
         try {
             const d = new Date();
             const todayStr = `TP. Hồ Chí Minh, ngày ${d.getDate()} tháng ${d.getMonth() + 1} năm ${d.getFullYear()}`;
-            const namHoc = cauhinh?.nam_hoc || '2026-2027';
-            const nguoiPhuTrach = cauhinh?.nguoi_phu_trach || 'Vũ Quốc Phong';
+            const si = resolveSchoolInfo({ ...systemStatus, ...cauhinh });
+            const namHoc = cauhinh?.nam_hoc || si.namHoc;
+            const nguoiPhuTrach = si.nguoiKy;
 
             const classesToExport = targetLop ? [targetLop] : availableLops;
             if (classesToExport.length === 0) {
@@ -874,7 +878,7 @@ export default function HocSinh() {
                 }
                 students.sort((a, b) => compareVietnameseNames(a.ho_ten, b.ho_ten));
 
-                const classHtml = generateClassHtml(lop, students, namHoc, nguoiPhuTrach, todayStr, false);
+                const classHtml = generateClassHtml(lop, students, namHoc, nguoiPhuTrach, todayStr, false, si);
                 container.innerHTML = `<style>${baseCss}</style>${classHtml}`;
 
                 // Đợi DOM render font chữ đầy đủ
@@ -1475,24 +1479,29 @@ export default function HocSinh() {
                             </div>
 
                             {/* Thông tin hành chính văn bản */}
-                            <div style={{ padding: '10px 14px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, marginBottom: 14, fontSize: '.84rem', display: 'flex', flexWrap: 'wrap', gap: 20 }}>
-                                <div>
-                                    <span style={{ color: '#64748b' }}>Đơn vị: </span>
-                                    <b>{cauhinh?.ten_truong || 'THPT LÊ THỊ HỒNG GẤM'}</b>
-                                </div>
-                                <div>
-                                    <span style={{ color: '#64748b' }}>Năm học: </span>
-                                    <b style={{ color: '#1e40af' }}>{cauhinh?.nam_hoc || '2026-2027'}</b>
-                                </div>
-                                <div>
-                                    <span style={{ color: '#64748b' }}>{(user?.role === 'ke_toan' || user?.is_ke_toan) ? 'Kế toán:' : 'Người lập bảng:'} </span>
-                                    <b style={{ color: '#0f172a' }}>{user?.fullname || user?.username || '—'}</b>
-                                </div>
-                                <div>
-                                    <span style={{ color: '#64748b' }}>Ký duyệt: </span>
-                                    <b>GIÁM ĐỐC - {cauhinh?.nguoi_phu_trach || 'Vũ Quốc Phong'}</b>
-                                </div>
-                            </div>
+                            {(() => {
+                                const siPreview = resolveSchoolInfo({ ...systemStatus, ...cauhinh });
+                                return (
+                                    <div style={{ padding: '10px 14px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, marginBottom: 14, fontSize: '.84rem', display: 'flex', flexWrap: 'wrap', gap: 20 }}>
+                                        <div>
+                                            <span style={{ color: '#64748b' }}>Đơn vị: </span>
+                                            <b>{siPreview.tenTruongUpper}</b>
+                                        </div>
+                                        <div>
+                                            <span style={{ color: '#64748b' }}>Năm học: </span>
+                                            <b style={{ color: '#1e40af' }}>{cauhinh?.nam_hoc || siPreview.namHoc}</b>
+                                        </div>
+                                        <div>
+                                            <span style={{ color: '#64748b' }}>{(user?.role === 'ke_toan' || user?.is_ke_toan) ? 'Kế toán:' : 'Người lập bảng:'} </span>
+                                            <b style={{ color: '#0f172a' }}>{user?.fullname || user?.username || '—'}</b>
+                                        </div>
+                                        <div>
+                                            <span style={{ color: '#64748b' }}>Ký duyệt: </span>
+                                            <b>{siPreview.chucVuKyUpper} - {siPreview.nguoiKy}</b>
+                                        </div>
+                                    </div>
+                                );
+                            })()}
 
                             {/* Thống kê tóm tắt */}
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10, marginBottom: 14 }}>

@@ -1,9 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
+import { resolveSchoolInfo } from '../../utils/schoolInfo';
 
 export default function Navbar({ collapsed, onToggle }) {
-  const { user, logout } = useAuth();
+  const { user, logout, systemStatus } = useAuth();
+  const schoolNameDisplay = resolveSchoolInfo(systemStatus).tenTruong;
   const navigate = useNavigate();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef(null);
@@ -79,7 +81,7 @@ export default function Navbar({ collapsed, onToggle }) {
 
       <div className="marquee-wrap">
         <span className="marquee-text">
-        🎓Chào mừng bạn đến với Hệ thống Quản lý Bán trú — Trường THPT Lê Thị Hồng Gấm!🎓
+        🎓Chào mừng bạn đến với Hệ thống Quản lý Bán trú — {schoolNameDisplay}!🎓
         </span>
       </div>
 

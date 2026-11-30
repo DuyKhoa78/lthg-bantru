@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
+import { resolveSchoolInfo } from '../../utils/schoolInfo';
 import api from '../../services/api';
 
 export default function Maintenance({ status, onRetry }) {
@@ -144,7 +145,7 @@ export default function Maintenance({ status, onRetry }) {
           fontWeight: 700,
           marginBottom: '6px',
         }}>
-          {systemInfo?.ten_truong || 'TRƯỜNG THPT LÊ THỊ HỒNG GẤM'}
+          {resolveSchoolInfo(systemInfo).tenTruongUpper}
         </div>
         <h1 style={{
           fontSize: '1.6rem',

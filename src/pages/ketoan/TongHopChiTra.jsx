@@ -4,6 +4,7 @@ import { jsPDF } from 'jspdf';
 import api from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
 import { docSoThanhChu, formatDateDMY, formatVND, formatDonGia, formatTien } from '../../utils/stringUtils';
+import { resolveSchoolInfo } from '../../utils/schoolInfo';
 import './TongHopChiTra.css';
 
 // Helper hiển thị tần suất chi bằng tiếng Việt
@@ -55,7 +56,7 @@ function getColDisplay(col) {
 }
 
 export default function TongHopChiTra() {
-  const { user } = useAuth();
+  const { user, systemStatus } = useAuth();
   const isSuperAdmin = Boolean(
     user && (user.is_superuser === true || user.role === 'admin' || user.role === 'super_admin')
   );
@@ -1042,6 +1043,7 @@ export default function TongHopChiTra() {
       .join('');
 
     const pageCountBadge = totalPages > 1 ? `<span style="font-size: 8pt; font-weight: bold; color: #64748b; margin-left: 8px;">(Trang ${pageNum}/${totalPages})</span>` : '';
+    const schoolInfoKt = resolveSchoolInfo(systemStatus, { tu_ngay: kyInfo?.tu_ngay, den_ngay: kyInfo?.den_ngay });
 
     return `
       <!DOCTYPE html>
@@ -1091,8 +1093,8 @@ export default function TongHopChiTra() {
               ? `
             <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 2px;">
               <div style="text-align: center; width: 45%;">
-                <div style="font-size: 8pt; font-weight: 600; text-transform: uppercase; color: ${isPrintMode ? '#000000' : '#334155'};">SỞ GIÁO DỤC VÀ ĐÀO TẠO TP. HỒ CHÍ MINH</div>
-                <div style="font-size: 9pt; font-weight: bold; text-transform: uppercase; text-decoration: underline; color: #000000;">TRƯỜNG THPT LÊ THI HỒNG GẤM</div>
+                <div style="font-size: 8pt; font-weight: 600; text-transform: uppercase; color: ${isPrintMode ? '#000000' : '#334155'};">${schoolInfoKt.soGD}</div>
+                <div style="font-size: 9pt; font-weight: bold; text-transform: uppercase; text-decoration: underline; color: #000000;">${schoolInfoKt.tenTruongUpper}</div>
               </div>
               <div style="text-align: center; width: 50%;">
                 <div style="font-size: 8pt; font-weight: bold; text-transform: uppercase; color: #000000;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
@@ -1160,10 +1162,10 @@ export default function TongHopChiTra() {
             </div>
             <div class="sig-col" style="width: 44%;">
               <div style="font-style: italic; font-size: 8pt; color: ${isPrintMode ? '#000000' : '#334155'}; margin-bottom: 2px;">${todayStr}</div>
-              <div style="font-weight: bold; color: #000000; font-size: 9pt;">GIÁM ĐỐC</div>
+              <div style="font-weight: bold; color: #000000; font-size: 9pt;">${schoolInfoKt.chucVuKyUpper}</div>
               <div style="font-size: 7.5pt; font-style: italic; color: ${isPrintMode ? '#000000' : '#64748b'}; margin-top: 1px;">(Ký, ghi rõ họ tên)</div>
               <div class="sig-space"></div>
-              <div class="sig-name">Vũ Quốc Phong</div>
+              <div class="sig-name">${schoolInfoKt.nguoiKy}</div>
             </div>
           </div>
           `
