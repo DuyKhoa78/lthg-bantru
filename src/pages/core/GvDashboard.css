@@ -3500,3 +3500,341 @@
 }
 
 
+
+
+/* ==========================================================================
+   THỰC ĐƠN BỮA TRƯA HÔM NAY TRÊN DASHBOARD GV
+   ========================================================================== */
+
+.gv-quick-card.card-menu {
+    background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%);
+    border-color: #fed7aa;
+}
+.gv-quick-card.card-menu .gv-quick-icon {
+    background: linear-gradient(135deg, #f97316, #ea580c);
+    color: #ffffff;
+}
+.gv-quick-card.card-menu .gv-quick-arrow {
+    color: #ea580c;
+}
+
+.gv-today-menu-card {
+    background: linear-gradient(135deg, #fffbeb 0%, #ffffff 55%, #fff7ed 100%);
+    border: 1.5px solid #fed7aa;
+    border-radius: 18px;
+    padding: 14px 16px;
+    margin-bottom: 18px;
+    box-shadow: 0 6px 20px -6px rgba(234, 88, 12, 0.14);
+}
+
+.gv-today-menu-card.is-empty {
+    background: #ffffff;
+    border-color: #e2e8f0;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.gv-today-menu-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.gv-today-menu-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    flex: 1;
+    min-width: 180px;
+}
+
+.gv-today-menu-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.05rem;
+    flex-shrink: 0;
+    box-shadow: 0 4px 10px rgba(234, 88, 12, 0.25);
+}
+
+.gv-today-menu-card.is-empty .gv-today-menu-icon {
+    background: #f1f5f9;
+    color: #64748b;
+    box-shadow: none;
+}
+
+.gv-today-menu-heading-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.gv-today-menu-heading-row h4 {
+    margin: 0;
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: #9a3412;
+}
+
+.gv-today-menu-card.is-empty .gv-today-menu-heading-row h4 {
+    color: #475569;
+}
+
+.gv-today-menu-pill {
+    font-size: 0.68rem;
+    font-weight: 800;
+    background: #ffedd5;
+    color: #c2410c;
+    border: 1px solid #fdba74;
+    padding: 2px 8px;
+    border-radius: 999px;
+}
+
+.gv-today-menu-empty-sub {
+    margin: 2px 0 0;
+    font-size: 0.8rem;
+    color: #64748b;
+}
+
+.gv-today-menu-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.gv-today-menu-toggle {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: 1px solid #fed7aa;
+    background: #ffffff;
+    color: #c2410c;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.gv-today-menu-week-btn {
+    padding: 6px 12px !important;
+    font-size: 0.78rem !important;
+    border-radius: 10px !important;
+    background: #ffffff;
+    color: #c2410c;
+    border: 1.5px solid #fdba74 !important;
+    font-weight: 700;
+}
+
+.gv-today-menu-week-btn:hover {
+    background: #ea580c;
+    color: #ffffff;
+    border-color: #ea580c !important;
+}
+
+.gv-today-menu-body {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px dashed #fed7aa;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.gv-today-dishes-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 8px;
+}
+
+.gv-today-dish {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 8px 11px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+}
+
+.gv-today-dish .dish-k {
+    font-size: 0.7rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.gv-today-dish .dish-v {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: #1e293b;
+    line-height: 1.4;
+    white-space: pre-line;
+}
+
+.gv-today-dish.dish-man {
+    background: #fff7ed;
+    border-color: #ffedd5;
+}
+.gv-today-dish.dish-man .dish-k { color: #c2410c; }
+
+.gv-today-dish.dish-xao {
+    background: #f0fdf4;
+    border-color: #dcfce7;
+}
+.gv-today-dish.dish-xao .dish-k { color: #15803d; }
+
+.gv-today-dish.dish-canh {
+    background: #f0f9ff;
+    border-color: #e0f2fe;
+}
+.gv-today-dish.dish-canh .dish-k { color: #0369a1; }
+
+.gv-today-dish.dish-tm {
+    background: #fff1f2;
+    border-color: #ffe4e6;
+}
+.gv-today-dish.dish-tm .dish-k { color: #be123c; }
+
+.gv-today-menu-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    font-size: 0.8rem;
+    color: #64748b;
+    background: #f8fafc;
+    border: 1px dashed #cbd5e1;
+    border-radius: 8px;
+    padding: 7px 10px;
+}
+
+.gv-today-menu-img-box {
+    position: relative;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid #fde68a;
+    background: #ffffff;
+    cursor: zoom-in;
+    max-height: 180px;
+}
+
+.gv-today-menu-img-box img {
+    width: 100%;
+    max-height: 180px;
+    object-fit: cover;
+    display: block;
+}
+
+.gv-menu-img-tag {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    background: rgba(15, 23, 42, 0.76);
+    color: #ffffff;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.gv-menu-lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 100001;
+    background: rgba(15, 23, 42, 0.85);
+    backdrop-filter: blur(5px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+
+.gv-menu-lightbox-box {
+    background: #ffffff;
+    border-radius: 16px;
+    max-width: 94vw;
+    max-height: 90vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.4);
+}
+
+.gv-menu-lightbox-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    border-bottom: 1px solid #e2e8f0;
+    color: #0f172a;
+    font-size: 0.92rem;
+}
+
+.gv-menu-lightbox-head button {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: none;
+    background: #f1f5f9;
+    color: #334155;
+    cursor: pointer;
+}
+
+.gv-menu-lightbox-img-wrap {
+    padding: 10px;
+    background: #0f172a;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: auto;
+}
+
+.gv-menu-lightbox-img-wrap img {
+    max-width: 100%;
+    max-height: 76vh;
+    object-fit: contain;
+    border-radius: 6px;
+}
+
+
+/* ── Món phụ & Không ăn cơm trên Dashboard GV ── */
+.gv-today-menu-card.is-norice {
+    background: linear-gradient(135deg, #f5f3ff 0%, #ffffff 60%, #f0fdfa 100%);
+    border-color: #c4b5fd;
+}
+
+.gv-today-menu-pill.pill-norice {
+    background: #7c3aed;
+    color: #ffffff;
+    border-color: #7c3aed;
+}
+
+.gv-today-dish.dish-phu {
+    background: #fffbeb;
+    border-color: #fef3c7;
+}
+.gv-today-dish.dish-phu .dish-k { color: #b45309; }
+
+.gv-today-dish.dish-norice-1 {
+    background: #f5f3ff;
+    border-color: #ede9fe;
+}
+.gv-today-dish.dish-norice-1 .dish-k { color: #6d28d9; }
+
+.gv-today-dish.dish-norice-2 {
+    background: #f0fdfa;
+    border-color: #ccfbf1;
+}
+.gv-today-dish.dish-norice-2 .dish-k { color: #0f766e; }

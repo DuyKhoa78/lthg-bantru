@@ -19,6 +19,7 @@ const LichTrucKhung = lazy(() => import('./pages/nghiepvu/LichTrucKhung'));
 const DiemDanhGV    = lazy(() => import('./pages/nghiepvu/DiemDanhGV'));
 const BaoCao        = lazy(() => import('./pages/nghiepvu/BaoCao'));
 const BaoCaoTrucGV  = lazy(() => import('./pages/nghiepvu/BaoCaoTrucGV'));
+const ThucDon       = lazy(() => import('./pages/nghiepvu/ThucDon'));
 const GiaoVien      = lazy(() => import('./pages/quanli/GiaoVien'));
 const HocSinh       = lazy(() => import('./pages/quanli/HocSinh'));
 const InTheBanTru   = lazy(() => import('./pages/quanli/InTheBanTru'));
@@ -77,6 +78,7 @@ function AppRoutes() {
         <Route path="/lich-truc"       element={<LichTruc />} />
         <Route path="/lich-truc-admin" element={<LichTrucAdmin />} />
         <Route path="/lich-truc-khung" element={<LichTrucKhung />} />
+        <Route path="/thuc-don"        element={<ThucDon />} />
         <Route path="/bao-cao"         element={<BaoCao />} />
         <Route path="/bao-cao-truc"    element={<BaoCaoTrucGV />} />
         <Route path="/tong-hop-chi-tra" element={<TongHopChiTra />} />

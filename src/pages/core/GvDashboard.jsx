@@ -39,6 +39,10 @@ export default function GvDashboard() {
     // Modal xem khung giờ & quy định cho tiện ích nhanh
     const [showRulesModal, setShowRulesModal] = useState(false);
 
+    // Lightbox xem ảnh thực đơn hôm nay
+    const [menuLightbox, setMenuLightbox] = useState(null);
+    const [menuCollapsed, setMenuCollapsed] = useState(false);
+
     // Modal thông báo khi chưa đủ điều kiện mở báo cáo
     const [reportBlockedInfo, setReportBlockedInfo] = useState(null);
 
@@ -664,6 +668,19 @@ export default function GvDashboard() {
                                 </div>
                                 <i className="fas fa-info-circle gv-quick-arrow"></i>
                             </div>
+
+                            {(dutyData?.has_duty_this_week || user?.role === 'hoc_vu' || user?.is_admin || user?.is_superuser) && (
+                                <div className="gv-quick-card card-menu" onClick={() => navigate('/thuc-don')}>
+                                    <div className="gv-quick-icon">
+                                        <i className="fas fa-utensils"></i>
+                                    </div>
+                                    <div className="gv-quick-meta">
+                                        <h4>Thực đơn tuần này</h4>
+                                        <p>Xem thực đơn bữa trưa các ngày trong tuần</p>
+                                    </div>
+                                    <i className="fas fa-arrow-right gv-quick-arrow"></i>
+                                </div>
+                            )}
                         </div>
                     </div>
 
@@ -858,6 +875,148 @@ export default function GvDashboard() {
                             ))}
                         </div>
                     )}
+
+                    {/* THỰC ĐƠN BỮA TRƯA HÔM NAY (HIỂN THỊ CHO GV / HỌC VỤ CÓ PHÂN CÔNG TRỰC HÔM NAY) */}
+                    {(() => {
+                        const td = dutyData?.thuc_don_hom_nay || null;
+                        const tdWeek = dutyData?.thuc_don_tuan || null;
+                        const isNoRice = td?.loai_bua === 'mon_nuoc';
+                        const hasDishes = Boolean(td && (td.mon_man || td.mon_phu || td.mon_canh || td.mon_xao || td.ghi_chu));
+                        const displayImg = td?.hinh_anh || tdWeek?.hinh_anh || null;
+                        const isWeekImg = !td?.hinh_anh && Boolean(tdWeek?.hinh_anh);
+                        const hasAnyMenu = hasDishes || Boolean(displayImg);
+
+                        return (
+                            <div className={`gv-today-menu-card ${!hasAnyMenu ? 'is-empty' : ''} ${isNoRice && hasDishes ? 'is-norice' : ''}`}>
+                                <div className="gv-today-menu-header">
+                                    <div
+                                        className="gv-today-menu-title-wrap"
+                                        onClick={() => hasAnyMenu && setMenuCollapsed((v) => !v)}
+                                        style={{ cursor: hasAnyMenu ? 'pointer' : 'default' }}
+                                    >
+                                        <div className="gv-today-menu-icon">
+                                            <i className="fas fa-utensils"></i>
+                                        </div>
+                                        <div>
+                                            <div className="gv-today-menu-heading-row">
+                                                <h4>Thực đơn bữa trưa hôm nay</h4>
+                                                {hasAnyMenu && (
+                                                    <span className={`gv-today-menu-pill ${isNoRice ? 'pill-norice' : ''}`}>
+                                                        {isNoRice ? 'Không ăn cơm' : 'Đã cập nhật'}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            {!hasAnyMenu && (
+                                                <p className="gv-today-menu-empty-sub">Ban Quản Lý chưa cập nhật thực đơn cho hôm nay.</p>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    <div className="gv-today-menu-actions">
+                                        {hasAnyMenu && (
+                                            <button
+                                                type="button"
+                                                className="gv-today-menu-toggle"
+                                                onClick={() => setMenuCollapsed((v) => !v)}
+                                                title={menuCollapsed ? 'Mở xem thực đơn' : 'Thu gọn thực đơn'}
+                                            >
+                                                <i className={`fas ${menuCollapsed ? 'fa-chevron-down' : 'fa-chevron-up'}`}></i>
+                                            </button>
+                                        )}
+                                        <button
+                                            type="button"
+                                            className="btn gv-today-menu-week-btn"
+                                            onClick={() => navigate('/thuc-don')}
+                                        >
+                                            <span>Xem cả tuần</span>
+                                            <i className="fas fa-arrow-right"></i>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {hasAnyMenu && !menuCollapsed && (
+                                    <div className="gv-today-menu-body">
+                                        {hasDishes && (
+                                            <div className="gv-today-dishes-grid">
+                                                {isNoRice ? (
+                                                    <>
+                                                        {td.mon_man && (
+                                                            <div className="gv-today-dish dish-norice-1">
+                                                                <span className="dish-k">
+                                                                    <i className="fas fa-utensils"></i>
+                                                                    {td.mon_phu ? 'Món 1 (Không cơm)' : 'Món ăn (Không cơm)'}
+                                                                </span>
+                                                                <span className="dish-v">{td.mon_man}</span>
+                                                            </div>
+                                                        )}
+                                                        {td.mon_phu && (
+                                                            <div className="gv-today-dish dish-norice-2">
+                                                                <span className="dish-k"><i className="fas fa-concierge-bell"></i> Món 2 (Không cơm)</span>
+                                                                <span className="dish-v">{td.mon_phu}</span>
+                                                            </div>
+                                                        )}
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        {td.mon_man && (
+                                                            <div className="gv-today-dish dish-man">
+                                                                <span className="dish-k"><i className="fas fa-drumstick-bite"></i> Món chính</span>
+                                                                <span className="dish-v">{td.mon_man}</span>
+                                                            </div>
+                                                        )}
+                                                        {td.mon_phu && (
+                                                            <div className="gv-today-dish dish-phu">
+                                                                <span className="dish-k"><i className="fas fa-egg"></i> Món phụ</span>
+                                                                <span className="dish-v">{td.mon_phu}</span>
+                                                            </div>
+                                                        )}
+                                                        {td.mon_canh && (
+                                                            <div className="gv-today-dish dish-canh">
+                                                                <span className="dish-k"><i className="fas fa-mug-hot"></i> Món canh</span>
+                                                                <span className="dish-v">{td.mon_canh}</span>
+                                                            </div>
+                                                        )}
+                                                        {td.mon_xao && (
+                                                            <div className="gv-today-dish dish-xao">
+                                                                <span className="dish-k"><i className="fas fa-leaf"></i> Món xào</span>
+                                                                <span className="dish-v">{td.mon_xao}</span>
+                                                            </div>
+                                                        )}
+                                                    </>
+                                                )}
+                                            </div>
+                                        )}
+
+                                        {td?.ghi_chu && (
+                                            <div className="gv-today-menu-note">
+                                                <i className="fas fa-sticky-note"></i>
+                                                <span>{td.ghi_chu}</span>
+                                            </div>
+                                        )}
+
+                                        {displayImg && (
+                                            <div
+                                                className="gv-today-menu-img-box"
+                                                onClick={() => setMenuLightbox({
+                                                    src: displayImg,
+                                                    title: isWeekImg
+                                                        ? (tdWeek?.tieu_de || 'Ảnh bảng thực đơn tuần này')
+                                                        : 'Ảnh thực đơn hôm nay',
+                                                })}
+                                                title="Bấm để phóng to ảnh thực đơn"
+                                            >
+                                                <img src={displayImg} alt="Ảnh thực đơn" />
+                                                <span className="gv-menu-img-tag">
+                                                    <i className="fas fa-search-plus"></i>
+                                                    {isWeekImg ? 'Xem ảnh bảng thực đơn tuần' : 'Phóng to ảnh thực đơn'}
+                                                </span>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })()}
 
                     {/* Nhóm nhiệm vụ theo ca trực để hỗ trợ điểm danh gộp nhiều phòng */}
                     {(() => {
@@ -1496,6 +1655,23 @@ export default function GvDashboard() {
                                     Đã Hiểu
                                 </button>
                             )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* LIGHTBOX PHÓNG TO ẢNH THỰC ĐƠN */}
+            {menuLightbox && (
+                <div className="gv-menu-lightbox" onClick={() => setMenuLightbox(null)}>
+                    <div className="gv-menu-lightbox-box" onClick={(e) => e.stopPropagation()}>
+                        <div className="gv-menu-lightbox-head">
+                            <strong><i className="fas fa-utensils"></i> {menuLightbox.title}</strong>
+                            <button type="button" onClick={() => setMenuLightbox(null)} aria-label="Đóng">
+                                <i className="fas fa-times"></i>
+                            </button>
+                        </div>
+                        <div className="gv-menu-lightbox-img-wrap">
+                            <img src={menuLightbox.src} alt={menuLightbox.title} />
                         </div>
                     </div>
                 </div>
