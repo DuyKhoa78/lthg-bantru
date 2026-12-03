@@ -52,12 +52,15 @@ function formatOldSchoolName(raw) {
 
 /**
  * Giải quyết tên trường, chức danh và người ký cho báo cáo/file xuất dựa trên mốc ngày áp dụng (mặc định 01/12/2026).
+ * Kể từ ngày áp dụng trở đi (ngày xuất báo cáo hôm nay >= mốc áp dụng, hoặc kỳ báo cáo >= mốc áp dụng),
+ * mọi báo cáo & file xuất mới đều tự động áp dụng tên trường mới và Phó Hiệu Trưởng mới.
  */
 export function resolveSchoolInfo(heThong = null, refDate = null) {
   const cfg = heThong || {};
+  const today = getTodayIsoVN();
   const cutoff = normalizeRefDate(cfg.ngay_ap_dung_ten_moi || DEFAULT_TRANSITION_DATE);
   const target = normalizeRefDate(refDate);
-  const isNewPeriod = target >= cutoff;
+  const isNewPeriod = today >= cutoff || target >= cutoff;
 
   const diaChi = (cfg.dia_chi_truong && String(cfg.dia_chi_truong).trim()) || DEFAULT_ADDRESS;
   const maSoThue = (cfg.ma_so_thue && String(cfg.ma_so_thue).trim()) || DEFAULT_TAX_CODE;
