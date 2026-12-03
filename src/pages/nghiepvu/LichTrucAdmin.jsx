@@ -239,6 +239,9 @@ export default function LichTrucAdmin() {
         nhiem_vu: picker.mode === 'substitute' ? (originalPC?.nhiem_vu ?? 0) : (gvSelected.nhiem_vu ?? 0),
       });
       if (res.data?.ok) {
+        if (res.data?.synced_rooms?.length > 0) {
+          showAlert(res.data.message || 'Đã tự động đồng bộ toàn bộ cụm phòng!', 'success');
+        }
         await loadWeek(weekStart, true);
         setPicker(null);
         setDetailPC(null);
@@ -292,7 +295,7 @@ export default function LichTrucAdmin() {
     try {
       const res = await api.post('/api/lichtruc/huy-truc-thay/', { id: pcId });
       if (res.data?.ok) {
-        showAlert('Đã hủy trực thay thành công, trả về giáo viên gốc', 'success');
+        showAlert(res.data.message || 'Đã hủy trực thay thành công, trả về giáo viên gốc', 'success');
         await loadWeek(weekStart, true);
         setDetailPC(null);
       }
@@ -308,7 +311,7 @@ export default function LichTrucAdmin() {
         xac_nhan_truc: !currentStatus
       });
       if (res.data?.ok) {
-        showAlert(`Đã đánh dấu ${!currentStatus ? 'Có mặt' : 'Vắng'}`, 'success');
+        showAlert(res.data.message || `Đã đánh dấu ${!currentStatus ? 'Có mặt' : 'Vắng'}`, 'success');
         await loadWeek(weekStart, true);
         if (detailPC && detailPC.id === pcId) {
           setDetailPC(prev => prev ? { ...prev, xac_nhan_truc: !currentStatus } : null);

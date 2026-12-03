@@ -112,6 +112,9 @@ export default function DiemDanhGV() {
         // Rollback
         loadDayData(date, true);
         showAlert(res.data?.error || 'Lỗi cập nhật điểm danh', 'danger');
+      } else if (Array.isArray(res.data?.synced_ids) && res.data.synced_ids.length > 1) {
+        const syncedSet = new Set(res.data.synced_ids);
+        setRecords(prev => prev.map(r => syncedSet.has(r.id) ? { ...r, xac_nhan_truc: newStatus } : r));
       }
     } catch (err) {
       loadDayData(date, true);
