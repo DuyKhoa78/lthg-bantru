@@ -1045,7 +1045,7 @@ export default function TongHopChiTra() {
             const v = isCellSelected ? (parseFloat(ct?.thanh_tien) || 0) : 0;
             const cellColor = isPrintMode ? '#000000' : (v > 0 ? '#0f172a' : '#94a3b8');
             const cellBorder = isPrintMode ? '#000000' : '#cbd5e1';
-            return `<td style="padding: 2.2px 3px; font-size: 7.8pt; border: 1px solid ${cellBorder}; text-align: ${v > 0 ? 'right' : 'center'}; white-space: nowrap; color: ${cellColor}; font-weight: ${v > 0 ? '500' : 'normal'}; background: #ffffff !important;">${v > 0 ? formatVND(v) : ''}</td>`;
+            return `<td style="padding: 2.2px 3px; font-size: 7.8pt; border: 1px solid ${cellBorder}; text-align: ${v > 0 ? 'right' : 'center'}; white-space: nowrap; color: ${cellColor}; font-weight: ${v > 0 ? '500' : 'normal'}; background: #ffffff !important;">${formatTien(v)}</td>`;
           })
           .join('');
 
@@ -1063,7 +1063,7 @@ export default function TongHopChiTra() {
             <td style="padding: 2.2px 2px; font-size: 7.8pt; border: 1px solid ${borderColor}; text-align: center; color: ${sttColor}; font-weight: 500;">${r.stt || idx + 1}</td>
             <td style="padding: 2.2px 5px; font-size: 8pt; border: 1px solid ${borderColor}; text-align: left; font-weight: 600; color: ${nameColor}; white-space: nowrap;">${r.ho_ten}</td>
             ${colTds}
-            <td style="padding: 2.2px 4px; font-size: 8pt; border: 1px solid ${borderColor}; text-align: right; font-weight: bold; background: ${totalBg} !important; color: ${totalColor}; white-space: nowrap; -webkit-print-color-adjust: exact; print-color-adjust: exact;">${formatVND(r.tong_tien)}</td>
+            <td style="padding: 2.2px 4px; font-size: 8pt; border: 1px solid ${borderColor}; text-align: right; font-weight: bold; background: ${totalBg} !important; color: ${totalColor}; white-space: nowrap; -webkit-print-color-adjust: exact; print-color-adjust: exact;">${formatTien(r.tong_tien)}</td>
             <td style="padding: 2.2px 3px; font-size: 7.5pt; border: 1px solid ${borderColor}; text-align: center; font-family: Consolas, monospace; color: ${tkColor}; font-weight: 600;">${(r.so_tai_khoan && r.so_tai_khoan !== '-') ? r.so_tai_khoan : ''}</td>
             <td style="padding: 2.2px 3px; font-size: 7.5pt; border: 1px solid ${borderColor}; text-align: center; color: ${gcColor};">${(r.ghi_chu && r.ghi_chu !== '-') ? r.ghi_chu : ''}</td>
           </tr>
@@ -1076,7 +1076,7 @@ export default function TongHopChiTra() {
         const sum = columnSums.sums[c.ma_khoan_chi] || 0;
         const cellBorder = isPrintMode ? '#000000' : '#cbd5e1';
         const cellColor = isPrintMode ? '#000000' : '#0f172a';
-        return `<td style="padding: 3.5px 3px; font-size: 8pt; border: 1px solid ${cellBorder}; text-align: right; font-weight: bold; color: ${cellColor}; white-space: nowrap; background: #ffffff !important;">${sum > 0 ? formatVND(sum) : ''}</td>`;
+        return `<td style="padding: 3.5px 3px; font-size: 8pt; border: 1px solid ${cellBorder}; text-align: right; font-weight: bold; color: ${cellColor}; white-space: nowrap; background: #ffffff !important;">${formatTien(sum)}</td>`;
       })
       .join('');
 
@@ -1174,7 +1174,7 @@ export default function TongHopChiTra() {
               <tr style="background: ${isPrintMode ? '#ffffff' : '#fef08a'} !important; font-weight: bold; -webkit-print-color-adjust: exact; print-color-adjust: exact;">
                 <td colspan="2" style="padding: 3.5px 4px; font-size: 8.5pt; text-align: center; font-weight: bold; color: #000000; border: 1px solid ${isPrintMode ? '#000000' : '#cbd5e1'}; background: ${isPrintMode ? '#ffffff' : '#fef08a'} !important;">TỔNG CỘNG</td>
                 ${colFooterTds}
-                <td style="padding: 3.5px 4px; font-size: 8.5pt; text-align: right; font-weight: 800; color: ${isPrintMode ? '#000000' : '#dc2626'}; background: ${isPrintMode ? '#ffffff' : '#fde047'} !important; white-space: nowrap; border: 1px solid ${isPrintMode ? '#000000' : '#cbd5e1'}; -webkit-print-color-adjust: exact; print-color-adjust: exact;">${formatVND(columnSums.grandTotal)}</td>
+                <td style="padding: 3.5px 4px; font-size: 8.5pt; text-align: right; font-weight: 800; color: ${isPrintMode ? '#000000' : '#dc2626'}; background: ${isPrintMode ? '#ffffff' : '#fde047'} !important; white-space: nowrap; border: 1px solid ${isPrintMode ? '#000000' : '#cbd5e1'}; -webkit-print-color-adjust: exact; print-color-adjust: exact;">${formatTien(columnSums.grandTotal) || '0'}</td>
                 <td colspan="2" style="background: ${isPrintMode ? '#ffffff' : '#fef08a'} !important; border: 1px solid ${isPrintMode ? '#000000' : '#cbd5e1'}; -webkit-print-color-adjust: exact; print-color-adjust: exact;"></td>
               </tr>
               `
@@ -1948,7 +1948,7 @@ export default function TongHopChiTra() {
                     </td>
                   ))}
                   <td className="grand-total money-cell">
-                    {formatVND(columnSums.grandTotal)}
+                    {formatTien(columnSums.grandTotal) || '0'}
                   </td>
                   <td className="thct-tfoot-empty"></td>
                   <td className="thct-tfoot-empty"></td>
