@@ -4,6 +4,7 @@ import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import { docSoThanhChu, formatDateDMY, getSortNames, removeAccents } from '../utils/stringUtils';
 import { resolveSchoolInfo } from '../utils/schoolInfo';
+import { computeGsBanTruFromDates } from '../utils/gsBanTru';
 import { useAuth } from '../hooks/useAuth';
 import api from '../services/api';
 import './BaoCaoTongHopBanTruModal.css';
@@ -48,11 +49,11 @@ const RAW_CB_GV_NV = [
   { id: 18, ho_ten: 'Bùi Phùng Đức Anh', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '060183474475', ghi_chu: '' },
   { id: 19, ho_ten: 'Hoàng Thanh Thủy', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '0387574502', ghi_chu: '' },
   { id: 20, ho_ten: 'Trần Thị Hồng Cẩm', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 500000, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '060325382506', ghi_chu: '' },
-  { id: 21, ho_ten: 'Vũ Quốc Phong', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 2750000, so_tk: '123698898888', ghi_chu: '' },
-  { id: 22, ho_ten: 'Huỳnh Đức Vịnh', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 2250000, so_tk: '0909930164', ghi_chu: '' },
+  { id: 21, ho_ten: 'Vũ Quốc Phong', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '123698898888', ghi_chu: '' },
+  { id: 22, ho_ten: 'Huỳnh Đức Vịnh', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '0909930164', ghi_chu: '' },
   { id: 24, ho_ten: 'Lý Công Thành', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 1300000, gs_ban_tru: 0, so_tk: '060326149384', ghi_chu: '' },
   { id: 25, ho_ten: 'Nguyễn Thị Nhung', truc_phong: 0, vs_bv: 2000000, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '060962014341', ghi_chu: '' },
-  { id: 26, ho_ten: 'Nguyễn Ngọc Cầm', truc_phong: 0, vs_bv: 800000, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '06014646453', ghi_chu: '' },
+  { id: 26, ho_ten: 'Nguyễn Ngọc Cầm', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '06014646453', ghi_chu: '' },
   { id: 27, ho_ten: 'Mai Quỳnh Châu', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 1600000, gs_ban_tru: 0, so_tk: '060326378898', ghi_chu: '' },
   { id: 28, ho_ten: 'Huỳnh Duy Khoa', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '060818237416', ghi_chu: '' },
   { id: 29, ho_ten: 'Bùi Xuân Kim Sa', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '', ghi_chu: '' },
@@ -76,12 +77,13 @@ export default function BaoCaoTongHopBanTruModal({
   const effectiveSignerTitle = schoolInfo.chucVuKyUpper;
   const effectiveSignerTitleCase = schoolInfo.chucVuKy;
   const effectiveSignerName = schoolInfo.isNewPeriod ? schoolInfo.nguoiKy : (quanLyName || schoolInfo.nguoiKy);
-  const [activeSubTab, setActiveSubTab] = useState('tong_hop'); // 'tong_hop' | 'tinh_cong_an' | 'tinh_cong_ngu'
+  const [activeSubTab, setActiveSubTab] = useState('tong_hop'); // 'tong_hop' | 'tinh_cong_an' | 'tinh_cong_ngu' | 'tinh_cong_gs'
   const [tableData, setTableData] = useState(() => sortGvByName(INITIAL_CB_GV_NV));
   const [donGiaAn, setDonGiaAn] = useState(100000);
   const [donGiaYTe, setDonGiaYTe] = useState(70000);
   const [donGiaGsBanTru, setDonGiaGsBanTru] = useState(250000);
-  const [soNgayBanTru, setSoNgayBanTru] = useState(0);
+  const [soNgayGsPhong, setSoNgayGsPhong] = useState(0);
+  const [soNgayGsVinh, setSoNgayGsVinh] = useState(0);
 
   const [isExportingPDF, setIsExportingPDF] = useState(false);
 
@@ -117,13 +119,20 @@ export default function BaoCaoTongHopBanTruModal({
         // Tính tiền Y tế = số ngày/buổi bán trú x 70.000đ
         const workDays = res.data?.workDays || [];
         const soNgay = workDays.length;
-        setSoNgayBanTru(soNgay);
         const currentDonGiaYTe = res.data?.don_gia_y_te || 70000;
         const tienYTe = soNgay * currentDonGiaYTe;
 
-        // Tính tiền Giám sát bán trú cho Vũ Quốc Phong = số ngày bán trú x 250.000đ (từ CSDL Thiết lập)
+        // Tính tiền Giám sát bán trú theo thứ thực tế trong tháng (ĐG 250.000đ/ngày):
+        // - Vũ Quốc Phong: Thứ 2, Thứ 3
+        // - Huỳnh Đức Vịnh: Thứ 4, Thứ 5
         const currentDonGiaGsBanTru = res.data?.don_gia_gs_ban_tru || 250000;
-        const tienGsBanTruPhong = soNgay * currentDonGiaGsBanTru;
+        const gsCalc = computeGsBanTruFromDates(workDays.map((wd) => wd.dateStr), currentDonGiaGsBanTru);
+        const soNgayPhong = res.data?.so_ngay_gs_phong ?? gsCalc.soNgayGsPhong;
+        const soNgayVinh = res.data?.so_ngay_gs_vinh ?? gsCalc.soNgayGsVinh;
+        setSoNgayGsPhong(soNgayPhong);
+        setSoNgayGsVinh(soNgayVinh);
+        const tienGsBanTruPhong = soNgayPhong * currentDonGiaGsBanTru;
+        const tienGsBanTruVinh = soNgayVinh * currentDonGiaGsBanTru;
 
         // Đồng bộ số tiền bán trú ăn (bt_an), trực kiểm tra GS ăn (gs_an), trực phòng (truc_phong) và y tế (y_te) từ CSDL sang Tab 1 Bảng Tổng Hợp
         const nguMap = {};
@@ -179,12 +188,18 @@ export default function BaoCaoTongHopBanTruModal({
             const isPhamThiThanhHa = clean.includes('thanh ha');
             const isHongCam = clean.includes('hong cam');
             const isVuQuocPhong = clean.includes('quoc phong');
+            const isHuynhDucVinh = clean.includes('duc vinh');
 
             return {
               ...row,
               tiep_nhan_vd: (row.tiep_nhan_vd !== undefined && row.tiep_nhan_vd !== null && row.tiep_nhan_vd !== 0) ? row.tiep_nhan_vd : (isPhamThiThanhHa ? 800000 : (row.tiep_nhan_vd || 0)),
               cap_nhat_tt: (row.cap_nhat_tt !== undefined && row.cap_nhat_tt !== null && row.cap_nhat_tt !== 0) ? row.cap_nhat_tt : (isHongCam ? 500000 : (row.cap_nhat_tt || 0)),
-              gs_ban_tru: isVuQuocPhong ? tienGsBanTruPhong : (row.gs_ban_tru || 0),
+              gs_ban_tru: isVuQuocPhong
+                ? tienGsBanTruPhong
+                : (isHuynhDucVinh ? tienGsBanTruVinh : (row.gs_ban_tru || 0)),
+              gs_ban_tru_so_ngay: isVuQuocPhong
+                ? soNgayPhong
+                : (isHuynhDucVinh ? soNgayVinh : (row.gs_ban_tru_so_ngay || 0)),
               thiet_bi: clean.includes('nhat tan') ? 1600000 : (row.thiet_bi || 0),
               bt_an: rowBtAn,
               gs_an: rowGsAn,
@@ -208,6 +223,7 @@ export default function BaoCaoTongHopBanTruModal({
               const isPhamThiThanhHa = clean.includes('thanh ha');
               const isHongCam = clean.includes('hong cam');
               const isVuQuocPhong = clean.includes('quoc phong');
+              const isHuynhDucVinh = clean.includes('duc vinh');
               const nv = anInfo ? anInfo.nhiem_vu : (isMaiQuynhChau ? 1 : 0);
               const defaultTienAn = soNgay * (res.data?.don_gia_an || 100000);
               const tienAn = anInfo ? anInfo.thanh_tien : (isMaiQuynhChau ? defaultTienAn : 0);
@@ -226,7 +242,8 @@ export default function BaoCaoTongHopBanTruModal({
                 cap_nhat_tt: isHongCam ? 500000 : 0,
                 thiet_bi: clean.includes('nhat tan') ? 1600000 : 0,
                 gs_an: rowGsAn,
-                gs_ban_tru: isVuQuocPhong ? tienGsBanTruPhong : 0,
+                gs_ban_tru: isVuQuocPhong ? tienGsBanTruPhong : (isHuynhDucVinh ? tienGsBanTruVinh : 0),
+                gs_ban_tru_so_ngay: isVuQuocPhong ? soNgayPhong : (isHuynhDucVinh ? soNgayVinh : 0),
                 so_tk: soTk,
                 ghi_chu: '',
                 nhiem_vu: nv
@@ -310,6 +327,7 @@ export default function BaoCaoTongHopBanTruModal({
             thiet_bi: r.chi_tiet?.thiet_bi?.thanh_tien || 0,
             gs_an: r.chi_tiet?.gs_an?.thanh_tien || 0,
             gs_ban_tru: r.chi_tiet?.gs_ban_tru?.thanh_tien || 0,
+            gs_ban_tru_so_ngay: r.chi_tiet?.gs_ban_tru?.so_ngay || 0,
             ghi_chu: r.ghi_chu || '',
             tong_tien: r.tong_tien,
           }));
@@ -1017,6 +1035,180 @@ export default function BaoCaoTongHopBanTruModal({
     XLSX.writeFile(wb, `bang-tinh-cong-truc-phong_${tuNgay}_${denNgay}.xlsx`);
   };
 
+  // ── 7. Dữ liệu & Xuất PDF / Excel Bảng Tính Công Giám Sát Bán Trú (Vũ Quốc Phong: T2,3; Huỳnh Đức Vịnh: T4,5 × 250.000đ) ──
+  const getGsBanTruTableData = () => {
+    const workDays = congAnData?.workDays || [];
+    const donGia = congAnData?.don_gia_gs_ban_tru || donGiaGsBanTru || 250000;
+    const fallback = computeGsBanTruFromDates(workDays.map((wd) => wd.dateStr), donGia);
+    const gsList = Array.isArray(congAnData?.gsBanTruList) && congAnData.gsBanTruList.length > 0
+      ? congAnData.gsBanTruList
+      : fallback.rows;
+    const dailyTotalsGs = Array.isArray(congAnData?.dailyTotalsGsBanTru) && congAnData.dailyTotalsGsBanTru.length === workDays.length
+      ? congAnData.dailyTotalsGsBanTru
+      : workDays.map((wd) => gsList.filter((g) => (g.ngay_gs || []).includes(wd.dateStr)).length);
+    const totalDaysGs = congAnData?.totalDaysGsBanTru ?? gsList.reduce((s, g) => s + (g.so_ca || 0), 0);
+    const totalMoneyGs = congAnData?.totalMoneyGsBanTru ?? gsList.reduce((s, g) => s + (g.thanh_tien || 0), 0);
+    return { workDays, donGia, gsList, dailyTotalsGs, totalDaysGs, totalMoneyGs };
+  };
+
+  const exportCongGsBanTruPDF = () => {
+    const { workDays, donGia, gsList, dailyTotalsGs, totalDaysGs, totalMoneyGs } = getGsBanTruTableData();
+    if (workDays.length === 0) {
+      return alert('Chưa có ngày bán trú trong khoảng thời gian này để xuất PDF!');
+    }
+
+    const css = `
+      *{margin:0;padding:0;box-sizing:border-box}
+      body{font-family:'Times New Roman',Times,serif;font-size:9pt;color:#000;padding:12px 16px;}
+      .hdr{display:flex;justify-content:space-between;margin-bottom:10px;text-align:center;font-size:9.5pt;}
+      .hdr-col{width:46%;}
+      .hdr-bold{font-weight:bold;text-transform:uppercase;}
+      h1{font-size:13pt;font-weight:bold;color:#b91c1c;text-align:center;text-transform:uppercase;margin-bottom:2px;}
+      .sub{font-size:9.5pt;font-style:italic;text-align:center;margin-bottom:6px;}
+      .dg-top{font-size:9.5pt;font-weight:bold;color:#b91c1c;text-align:right;margin-bottom:6px;}
+      table{width:100%;border-collapse:collapse;margin-bottom:12px;font-size:8.5pt;}
+      th,td{border:1px solid #000;padding:4px 2px;text-align:center;vertical-align:middle;}
+      th{background:#f1f5f9;font-weight:bold;}
+      td.name{text-align:left;padding-left:6px;white-space:nowrap;}
+      td.r{text-align:right;padding-right:5px;}
+      .yellow{background:#fde047 !important;font-weight:bold;}
+      .ft{display:flex;justify-content:space-between;margin-top:20px;padding:0 50px;page-break-inside:avoid;}
+      .ft-col{text-align:center;}
+      .sig-space{height:50px;}
+      @page{size:A4 landscape;margin:6mm 8mm;}
+      @media print{
+        body{padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+        .yellow{background:#fde047 !important;}
+      }
+    `;
+
+    const rowsHtml = gsList.map((g, idx) => `<tr>
+      <td>${idx + 1}</td>
+      <td class="name"><strong>${g.ho_ten}</strong> <span style="font-size:8pt;color:#475569;">(${g.lich_truc})</span></td>
+      ${workDays.map((wd) => `<td>${(g.ngay_gs || []).includes(wd.dateStr) ? '1' : ''}</td>`).join('')}
+      <td style="color:#b91c1c;font-weight:bold;">${g.so_ca}</td>
+      <td class="r" style="font-weight:bold;">${(g.thanh_tien || 0).toLocaleString('vi-VN')}</td>
+    </tr>`).join('');
+
+    const totalRowHtml = `<tr class="yellow">
+      <td colspan="2">Tổng cộng</td>
+      ${workDays.map((_, i) => `<td>${dailyTotalsGs[i] || ''}</td>`).join('')}
+      <td style="color:#b91c1c;">${totalDaysGs}</td>
+      <td class="r" style="color:#b91c1c;">${totalMoneyGs.toLocaleString('vi-VN')}</td>
+    </tr>`;
+
+    const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Bảng tính công trực giám sát bán trú (${tuDMY} - ${denDMY})</title><style>${css}</style></head>
+    <body>
+      <div class="hdr">
+        <div class="hdr-col">
+          <div>${schoolInfo.soGD}</div>
+          <div class="hdr-bold">${schoolInfo.tenTruongUpper}</div>
+        </div>
+        <div class="hdr-col">
+          <div class="hdr-bold">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+          <div style="font-weight:bold;text-decoration:underline;">Độc lập - Tự do - Hạnh phúc</div>
+        </div>
+      </div>
+      <h1>BẢNG TÍNH CÔNG TRỰC GIÁM SÁT BÁN TRÚ NĂM HỌC ${namHoc}</h1>
+      <div class="sub">(Từ ngày ${tuDMY} - ${denDMY} &nbsp;|&nbsp; Vũ Quốc Phong: Thứ 2, 3 &nbsp;•&nbsp; Huỳnh Đức Vịnh: Thứ 4, 5)</div>
+      <div class="dg-top">ĐG: ${donGia.toLocaleString('vi-VN')} đ/ngày</div>
+
+      <table>
+        <thead>
+          <tr>
+            <th style="width:32px;">STT</th>
+            <th style="width:190px;">Họ và tên (Lịch trực)</th>
+            ${workDays.map((d) => `<th style="min-width:22px;"><div>T${d.dowStr}</div><div style="font-size:7pt;font-weight:normal;color:#475569;">${d.dayMonth}</div></th>`).join('')}
+            <th style="width:42px;color:#b91c1c;">TC</th>
+            <th style="width:95px;">Thành tiền</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rowsHtml}
+          ${totalRowHtml}
+        </tbody>
+      </table>
+
+      <div style="font-style:italic;font-size:9pt;margin-bottom:8px;">Bằng chữ: <strong>${docSoThanhChu(totalMoneyGs)}</strong></div>
+
+      <div class="ft">
+        <div class="ft-col">
+          <div style="font-weight:bold;">Người lập</div>
+          <div style="font-style:italic;font-size:8.5pt;">(Ký, ghi rõ họ tên)</div>
+          <div class="sig-space"></div>
+          <div style="font-weight:bold;">${keToanName || 'Trần Thị Hồng Cẩm'}</div>
+        </div>
+        <div class="ft-col">
+          <div style="font-style:italic;">${todayStr}</div>
+          <div style="font-weight:bold;margin-top:2px;">${effectiveSignerTitleCase}</div>
+          <div style="font-style:italic;font-size:8.5pt;">(Ký, ghi rõ họ tên)</div>
+          <div class="sig-space"></div>
+          <div style="font-weight:bold;">${effectiveSignerName}</div>
+        </div>
+      </div>
+      <script>window.onload=function(){setTimeout(window.print,400);}</script>
+    </body></html>`;
+
+    const w = window.open('', '_blank');
+    if (!w) return alert('Trình duyệt chặn popup!');
+    w.document.write(html);
+    w.document.close();
+  };
+
+  const exportCongGsBanTruExcel = () => {
+    const { workDays, donGia, gsList, dailyTotalsGs, totalDaysGs, totalMoneyGs } = getGsBanTruTableData();
+    if (workDays.length === 0) {
+      return alert('Chưa có ngày bán trú trong khoảng thời gian này để xuất Excel!');
+    }
+
+    const headers = [
+      'STT',
+      'Họ và tên',
+      'Lịch trực',
+      ...workDays.map((d) => `T${d.dowStr} (${d.dayMonth})`),
+      'TC (Ngày)',
+      'Đơn giá',
+      'Thành tiền',
+    ];
+
+    const dataRows = gsList.map((g, idx) => {
+      const dayCells = workDays.map((wd) =>
+        (g.ngay_gs || []).includes(wd.dateStr) ? 1 : ''
+      );
+      return [idx + 1, g.ho_ten, g.lich_truc, ...dayCells, g.so_ca, donGia, g.thanh_tien];
+    });
+
+    const totalRow = [
+      '',
+      'Tổng cộng',
+      '',
+      ...dailyTotalsGs,
+      totalDaysGs,
+      '',
+      totalMoneyGs,
+    ];
+
+    const aoa = [
+      [`BẢNG TÍNH CÔNG TRỰC GIÁM SÁT BÁN TRÚ NĂM HỌC ${namHoc}`],
+      [`(Từ ngày ${tuDMY} đến ${denDMY})`],
+      [`Đơn giá: ${donGia.toLocaleString('vi-VN')} đ/ngày (Vũ Quốc Phong: Thứ 2, 3 | Huỳnh Đức Vịnh: Thứ 4, 5)`],
+      [],
+      headers,
+      ...dataRows,
+      totalRow,
+      [],
+      ['Người lập', '', '', '', '', effectiveSignerTitleCase],
+      [keToanName || 'Trần Thị Hồng Cẩm', '', '', '', '', effectiveSignerName],
+    ];
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    XLSX.utils.book_append_sheet(wb, ws, 'CongGSBanTru');
+    XLSX.writeFile(wb, `bang-tinh-cong-gs-ban-tru_${tuNgay}_${denNgay}.xlsx`);
+  };
+
+  const gsBanTruViewData = getGsBanTruTableData();
+
   if (!isOpen) return null;
 
   return (
@@ -1051,6 +1243,13 @@ export default function BaoCaoTongHopBanTruModal({
           >
             <i className="fas fa-bed"></i>
             3. Bảng Tính Công Trực Phòng / Trực Ngủ (ĐG 180k)
+          </button>
+          <button
+            className={`bcth-tab-btn ${activeSubTab === 'tinh_cong_gs' ? 'active' : ''}`}
+            onClick={() => setActiveSubTab('tinh_cong_gs')}
+          >
+            <i className="fas fa-user-shield"></i>
+            4. Bảng Tính Công GS Bán Trú (ĐG {donGiaGsBanTru ? `${donGiaGsBanTru / 1000}k` : '250k'})
           </button>
         </div>
 
@@ -1149,7 +1348,7 @@ export default function BaoCaoTongHopBanTruModal({
                       <th className="bcth-cell-green" title="Cập nhật TT ăn ngủ hàng tháng">Cập nhật TT ăn ngủ hàng tháng</th>
                       <th>Trực thiết bị<br /><small>(ĐG 100.000đ)</small></th>
                       <th>Trực kiểm tra GS ăn<br /><small>(ĐG 100.000đ)</small></th>
-                      <th title={`Tự động tính: ${(donGiaGsBanTru || 250000).toLocaleString('vi-VN')}đ × Số buổi bán trú`}>
+                      <th title={`Vũ Quốc Phong (Thứ 2, 3) & Huỳnh Đức Vịnh (Thứ 4, 5) × ${(donGiaGsBanTru || 250000).toLocaleString('vi-VN')}đ/ngày`}>
                         Trực GS bán trú<br /><small>(ĐG {(donGiaGsBanTru || 250000).toLocaleString('vi-VN')}đ)</small>
                       </th>
                       <th style={{ minWidth: 90, background: '#fef08a' }}>Tổng Cộng</th>
@@ -1193,6 +1392,14 @@ export default function BaoCaoTongHopBanTruModal({
                       const gsBanTruStyle = (isVuQuocPhong || isHuynhDucVinh || (row.gs_ban_tru && row.gs_ban_tru > 0))
                         ? { backgroundColor: '#ffff00', color: '#000000', fontWeight: 'bold' }
                         : {};
+                      const gsLichLabel = isVuQuocPhong ? ' (Thứ 2, 3)' : (isHuynhDucVinh ? ' (Thứ 4, 5)' : '');
+                      const gsEffectiveDays = row.gs_ban_tru_so_ngay > 0
+                        ? row.gs_ban_tru_so_ngay
+                        : (isVuQuocPhong
+                          ? (soNgayGsPhong || (donGiaGsBanTru > 0 && row.gs_ban_tru ? Math.round(row.gs_ban_tru / donGiaGsBanTru) : 0))
+                          : (isHuynhDucVinh
+                            ? (soNgayGsVinh || (donGiaGsBanTru > 0 && row.gs_ban_tru ? Math.round(row.gs_ban_tru / donGiaGsBanTru) : 0))
+                            : (donGiaGsBanTru > 0 && row.gs_ban_tru ? Math.round(row.gs_ban_tru / donGiaGsBanTru) : 0)));
 
                       return (
                         <tr key={`gv_row_${row.id || idx}_${row.ho_ten}`}>
@@ -1237,7 +1444,7 @@ export default function BaoCaoTongHopBanTruModal({
                           <td
                             className="right bcth-cell-locked"
                             style={gsBanTruStyle}
-                            title={`Trực GS bán trú: ${soNgayBanTru > 0 ? `${soNgayBanTru} ngày - ` : ''}${row.gs_ban_tru ? row.gs_ban_tru.toLocaleString('vi-VN') : ''}đ`}
+                            title={`Trực GS bán trú${gsLichLabel}: ${gsEffectiveDays > 0 ? `${gsEffectiveDays} ngày × ${(donGiaGsBanTru || 250000).toLocaleString('vi-VN')}đ = ` : ''}${row.gs_ban_tru ? row.gs_ban_tru.toLocaleString('vi-VN') : '0'}đ`}
                           >
                             {row.gs_ban_tru ? row.gs_ban_tru.toLocaleString('vi-VN') : ''}
                           </td>
@@ -1517,6 +1724,133 @@ export default function BaoCaoTongHopBanTruModal({
                             {(congAnData?.totalMoneyNgu || 0).toLocaleString('vi-VN')}
                           </td>
                         </tr>
+                      )}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ─── TAB 4: BẢNG TÍNH CÔNG TRỰC GIÁM SÁT BÁN TRÚ (VŨ QUỐC PHONG: T2,3 | HUỲNH ĐỨC VỊNH: T4,5) ─── */}
+          {activeSubTab === 'tinh_cong_gs' && (
+            <div>
+              <div className="bcth-toolbar">
+                <div className="bcth-toolbar-left">
+                  <span>
+                    <strong>Bảng Tính Công Trực Giám Sát Bán Trú</strong> (ĐG: {gsBanTruViewData.donGia.toLocaleString('vi-VN')}đ/ngày)
+                  </span>
+                  <span>|</span>
+                  {loadingCongAn ? (
+                    <span style={{ color: '#0284c7', fontWeight: 600 }}>
+                      <i className="fas fa-spinner fa-spin"></i> Đang tải từ CSDL...
+                    </span>
+                  ) : congAnError ? (
+                    <span style={{ color: '#ef4444', fontWeight: 600 }}>
+                      <i className="fas fa-exclamation-triangle"></i> {congAnError}
+                    </span>
+                  ) : (
+                    <span style={{ color: '#059669', fontWeight: 600 }}>
+                      <i className="fas fa-calendar-check"></i> Vũ Quốc Phong (T2, T3): {gsBanTruViewData.gsList[0]?.so_ca || 0} ngày • Huỳnh Đức Vịnh (T4, T5): {gsBanTruViewData.gsList[1]?.so_ca || 0} ngày
+                    </span>
+                  )}
+                </div>
+                <div className="bcth-toolbar-right">
+                  <button className="btn btn-sm btn-outline" onClick={fetchCongAnFromDB} disabled={loadingCongAn}>
+                    <i className={`fas fa-sync ${loadingCongAn ? 'fa-spin' : ''}`}></i> Nạp lại từ CSDL
+                  </button>
+                  <button className="btn btn-sm" onClick={exportCongGsBanTruExcel} style={{ background: '#10b981', color: '#fff', fontWeight: 600 }}>
+                    <i className="fas fa-file-excel"></i> Xuất Excel
+                  </button>
+                  <button className="btn btn-sm" onClick={exportCongGsBanTruPDF} style={{ background: '#ef4444', color: '#fff', fontWeight: 600 }}>
+                    <i className="fas fa-file-pdf"></i> In / Xuất PDF (A4 Ngang)
+                  </button>
+                </div>
+              </div>
+
+              <div className="bcth-table-wrapper" style={{ padding: 16 }}>
+                <div style={{ textAlign: 'center', marginBottom: 12 }}>
+                  <h2 style={{ fontSize: '1.25rem', fontWeight: 'bold', textTransform: 'uppercase', margin: 0 }}>
+                    BẢNG TÍNH CÔNG TRỰC GIÁM SÁT BÁN TRÚ NĂM HỌC {namHoc}
+                  </h2>
+                  <div style={{ fontStyle: 'italic', color: '#475569', marginTop: 4 }}>
+                    (Từ ngày {tuDMY} - {denDMY} • Vũ Quốc Phong: Thứ 2, 3 | Huỳnh Đức Vịnh: Thứ 4, 5)
+                  </div>
+                  <div style={{ textAlign: 'right', fontWeight: 'bold', color: '#b91c1c', fontSize: '1rem', marginTop: 8 }}>
+                    ĐG: {gsBanTruViewData.donGia.toLocaleString('vi-VN')} đ/ngày
+                  </div>
+                </div>
+
+                {loadingCongAn ? (
+                  <div style={{ textAlign: 'center', padding: '40px 0', color: '#64748b' }}>
+                    <i className="fas fa-spinner fa-spin fa-2x"></i>
+                    <p style={{ marginTop: 8 }}>Đang truy vấn ngày bán trú thực tế từ CSDL...</p>
+                  </div>
+                ) : (
+                  <table className="bcth-table">
+                    <thead>
+                      <tr>
+                        <th style={{ width: 36 }}>STT</th>
+                        <th style={{ minWidth: 210 }}>Họ và tên (Lịch trực)</th>
+                        {gsBanTruViewData.workDays.map((d, i) => (
+                          <th key={i} style={{ minWidth: 28, padding: '4px 2px' }} title={`Ngày ${d.dayMonth} (${d.dateStr})`}>
+                            <div>T{d.dowStr}</div>
+                            <div style={{ fontSize: '6.5pt', fontWeight: 'normal', color: '#64748b', marginTop: 1 }}>{d.dayMonth}</div>
+                          </th>
+                        ))}
+                        <th style={{ width: 48, color: '#b91c1c' }}>TC</th>
+                        <th style={{ width: 115 }}>Thành tiền</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {gsBanTruViewData.workDays.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} style={{ textAlign: 'center', padding: 24, fontStyle: 'italic', color: '#64748b' }}>
+                            Không tìm thấy ngày bán trú nào từ {tuDMY} đến {denDMY} trong CSDL.
+                          </td>
+                        </tr>
+                      ) : (
+                        <>
+                          {gsBanTruViewData.gsList.map((g, idx) => (
+                            <tr key={g.id || idx}>
+                              <td className="center">{idx + 1}</td>
+                              <td className="name">
+                                <strong>{g.ho_ten}</strong>{' '}
+                                <span style={{ fontSize: '0.82rem', color: '#475569' }}>({g.lich_truc})</span>
+                              </td>
+                              {gsBanTruViewData.workDays.map((wd, i) => {
+                                const hasDuty = (g.ngay_gs || []).includes(wd.dateStr);
+                                return (
+                                  <td
+                                    key={i}
+                                    className="center"
+                                    style={hasDuty ? { background: '#fef9c3', fontWeight: 'bold', color: '#854d0e' } : undefined}
+                                  >
+                                    {hasDuty ? '1' : ''}
+                                  </td>
+                                );
+                              })}
+                              <td className="center" style={{ color: '#b91c1c', fontWeight: 'bold' }}>{g.so_ca}</td>
+                              <td className="right" style={{ fontWeight: 'bold' }}>
+                                {(g.thanh_tien || 0).toLocaleString('vi-VN')}
+                              </td>
+                            </tr>
+                          ))}
+                          <tr className="bcth-cell-yellow">
+                            <td colSpan={2} className="center">Tổng cộng</td>
+                            {gsBanTruViewData.workDays.map((_, i) => (
+                              <td key={i} className="center font-bold">
+                                {gsBanTruViewData.dailyTotalsGs?.[i] || ''}
+                              </td>
+                            ))}
+                            <td className="center" style={{ color: '#b91c1c', fontWeight: 'bold' }}>
+                              {gsBanTruViewData.totalDaysGs}
+                            </td>
+                            <td className="right" style={{ color: '#b91c1c', fontWeight: 'bold' }}>
+                              {gsBanTruViewData.totalMoneyGs.toLocaleString('vi-VN')}
+                            </td>
+                          </tr>
+                        </>
                       )}
                     </tbody>
                   </table>

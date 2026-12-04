@@ -6,6 +6,7 @@ import * as XLSX from 'xlsx';
 import api from '../../services/api';
 import { formatLopList, getSortNames, sortStudentsForRoom, splitStudentsByTeachers } from '../../utils/stringUtils';
 import { resolveSchoolInfo } from '../../utils/schoolInfo';
+import { computeGsBanTruFromDates, DEFAULT_DON_GIA_GS_BAN_TRU } from '../../utils/gsBanTru';
 import '../../styles/admin.css';
 import './BaoCao.css';
 import BaoCaoTongHopBanTruModal from '../../components/BaoCaoTongHopBanTruModal';
@@ -133,6 +134,27 @@ export default function BaoCao() {
     const [loadingThongKe, setLoadingThongKe] = useState(false);
     const [exportingTkPdf, setExportingTkPdf] = useState(false);
     const [showTongHopModal, setShowTongHopModal] = useState(false);
+
+    // Thống kê Trực Giám sát Bán trú (Vũ Quốc Phong: Thứ 2, 3 | Huỳnh Đức Vịnh: Thứ 4, 5 × 250.000đ)
+    const donGiaGsBanTru = parseInt(systemStatus?.phu_cap_gs_ban_tru, 10) || DEFAULT_DON_GIA_GS_BAN_TRU;
+    const gsBanTruKySummary = useMemo(() => {
+        const dates = new Set();
+        (gvData || []).forEach(g => (g.ngay_an || []).forEach(d => dates.add(d)));
+        if (dates.size === 0) {
+            (gvData || []).forEach(g => (g.ngay_ngu || []).forEach(d => dates.add(d)));
+        }
+        return computeGsBanTruFromDates(Array.from(dates), donGiaGsBanTru);
+    }, [gvData, donGiaGsBanTru]);
+
+    const gsBanTruThongKeSummary = useMemo(() => {
+        const list = thongKeData?.data || [];
+        const dates = new Set();
+        list.forEach(g => (g.ngay_an || []).forEach(d => dates.add(d)));
+        if (dates.size === 0) {
+            list.forEach(g => (g.ngay_ngu || []).forEach(d => dates.add(d)));
+        }
+        return computeGsBanTruFromDates(Array.from(dates), donGiaGsBanTru);
+    }, [thongKeData, donGiaGsBanTru]);
 
     // Xuất báo cáo điểm danh ăn chính thức
     const [showExportAnModal, setShowExportAnModal] = useState(false);
@@ -702,6 +724,41 @@ export default function BaoCao() {
         wsNgu['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: headerRowNgu.length - 1 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: headerRowNgu.length - 1 } }];
         XLSX.utils.book_append_sheet(wb, wsNgu, 'Công Ngủ');
 
+        const gsSummaryTkEx = computeGsBanTruFromDates(activeDaysAn.map(d => d.dateStr), donGiaGsBanTru);
+        const headerRowGs = ['STT', 'Họ và tên', 'Lịch trực', ...activeDaysAn.map(d => {
+            const parts = d.dateStr.split('-');
+            return `T${d.dowStr} (${parts[2]}/${parts[1]})`;
+        }), 'Số ngày', 'Đơn giá', 'Thành tiền', 'Ký tên'];
+        const dataRowsGs = gsSummaryTkEx.rows.map((g, i) => [
+            i + 1,
+            g.ho_ten,
+            g.lich_truc,
+            ...activeDaysAn.map(wd => (g.ngay_gs || []).includes(wd.dateStr) ? 1 : ''),
+            g.so_ca,
+            gsSummaryTkEx.donGia,
+            g.thanh_tien,
+            ''
+        ]);
+        dataRowsGs.push([
+            '',
+            'TỔNG CỘNG',
+            '',
+            ...activeDaysAn.map(wd => gsSummaryTkEx.rows.filter(g => (g.ngay_gs || []).includes(wd.dateStr)).length || ''),
+            gsSummaryTkEx.totalDays,
+            '',
+            gsSummaryTkEx.totalMoney,
+            ''
+        ]);
+        const wsGs = XLSX.utils.aoa_to_sheet([
+            [`BẢNG TÍNH CÔNG TRỰC GIÁM SÁT BÁN TRÚ${timeLabel ? ' - ' + timeLabel.toUpperCase() : ''} - NĂM HỌC ${namHoc}`],
+            [`(Từ ngày ${tuNgayDMY} đến ${denNgayDMY} — ĐG: ${gsSummaryTkEx.donGia.toLocaleString('vi-VN')}đ/ngày)`],
+            [],
+            headerRowGs,
+            ...dataRowsGs
+        ]);
+        wsGs['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: headerRowGs.length - 1 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: headerRowGs.length - 1 } }];
+        XLSX.utils.book_append_sheet(wb, wsGs, 'Công GS Bán Trú');
+
         XLSX.writeFile(wb, `bang-cong-gv_${startStr}_den_${endStr}.xlsx`);
     };
 
@@ -907,9 +964,42 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                 </div>
             </div>`;
 
+            const gsSummaryTkPdf = computeGsBanTruFromDates(activeDaysAn.map(d => d.dateStr), donGiaGsBanTru);
+            let thGs = `<tr><th class="c" style="width:${sttWidth};">STT</th><th class="name-hdr">Họ và tên (Lịch trực)</th>`;
+            activeDaysAn.forEach(wd => {
+                const parts = wd.dateStr.split('-');
+                thGs += `<th class="c" style="min-width:${dayMinWidth}; padding:3px 1px; line-height:1.15;">
+                    <div>T${wd.dowStr}</div>
+                    <div style="font-size:${daySubFont}; font-weight:normal; margin-top:2px;">${parts[2]}/${parts[1]}</div>
+                </th>`;
+            });
+            thGs += `<th class="c" style="width:${tongWidth}; font-weight:bold; color:#b45309;">Số ngày</th><th class="c" style="width:92px; font-weight:bold;">Thành tiền<br><span style="font-size:7pt;font-weight:normal;">(${gsSummaryTkPdf.donGia.toLocaleString('vi-VN')}đ/ngày)</span></th><th class="c" style="width:${kyTenWidth}; font-weight:bold;">Ký tên</th></tr>`;
+
+            let tbodyGs = '';
+            gsSummaryTkPdf.rows.forEach((g, idx) => {
+                let tr = `<tr><td class="c">${idx + 1}</td><td class="name"><strong>${g.ho_ten}</strong> <span style="font-size:8pt;color:#475569;">(${g.lich_truc})</span></td>`;
+                activeDaysAn.forEach(wd => {
+                    const hasGs = (g.ngay_gs || []).includes(wd.dateStr);
+                    tr += `<td class="c">${hasGs ? '✓' : ''}</td>`;
+                });
+                tr += `<td class="c" style="font-weight:bold; color:#b45309;">${g.so_ca}</td><td style="text-align:right;padding-right:5px;font-weight:bold;">${g.thanh_tien.toLocaleString('vi-VN')} đ</td><td class="c" style="height:28px;"></td></tr>`;
+                tbodyGs += tr;
+            });
+            tbodyGs += `<tr style="font-weight:bold; background:#f9fafb;">
+                <td class="c" colspan="2">TỔNG CỘNG</td>
+                ${activeDaysAn.map(wd => {
+                    const cnt = gsSummaryTkPdf.rows.filter(g => (g.ngay_gs || []).includes(wd.dateStr)).length;
+                    return `<td class="c">${cnt || ''}</td>`;
+                }).join('')}
+                <td class="c" style="font-weight:bold; color:#b45309; font-size:10.5pt;">${gsSummaryTkPdf.totalDays}</td>
+                <td style="text-align:right;padding-right:5px;font-weight:bold;color:#b91c1c;">${gsSummaryTkPdf.totalMoney.toLocaleString('vi-VN')} đ</td>
+                <td class="c"></td>
+            </tr>`;
+
             const pageAn = renderPage(`BẢNG TÍNH CÔNG BÁN TRÚ ĂN${timeLabel ? ' - ' + timeLabel.toUpperCase() : ''}`, thAn, tbodyAn);
             const pageNgu = renderPage(`BẢNG TÍNH CÔNG BÁN TRÚ NGỦ${timeLabel ? ' - ' + timeLabel.toUpperCase() : ''}`, thNgu, tbodyNgu);
-            const htmlPages = `${pageAn}\n${pageNgu}`;
+            const pageGs = renderPage(`BẢNG TÍNH CÔNG TRỰC GIÁM SÁT BÁN TRÚ${timeLabel ? ' - ' + timeLabel.toUpperCase() : ''}`, thGs, tbodyGs);
+            const htmlPages = `${pageAn}\n${pageNgu}\n${pageGs}`;
 
             const w = window.open('', '_blank');
             if (!w) return alert('Trình duyệt chặn popup!');
@@ -2695,6 +2785,41 @@ body{font-family:'Times New Roman',Times,serif;font-size:8.8pt;color:#000;backgr
         wsNgu['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: headerRowNgu.length - 1 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: headerRowNgu.length - 1 } }];
         XLSX.utils.book_append_sheet(wb, wsNgu, 'Công Ngủ');
 
+        const gsSummaryGvEx = computeGsBanTruFromDates(activeDaysAn.map(d => d.dateStr), donGiaGsBanTru);
+        const headerRowGs = ['STT', 'Họ và tên', 'Lịch trực', ...activeDaysAn.map(d => {
+            const parts = d.dateStr.split('-');
+            return `T${d.dowStr} (${parts[2]}/${parts[1]})`;
+        }), 'Số ngày', 'Đơn giá', 'Thành tiền', 'Ký tên'];
+        const dataRowsGs = gsSummaryGvEx.rows.map((g, i) => [
+            i + 1,
+            g.ho_ten,
+            g.lich_truc,
+            ...activeDaysAn.map(wd => (g.ngay_gs || []).includes(wd.dateStr) ? 1 : ''),
+            g.so_ca,
+            gsSummaryGvEx.donGia,
+            g.thanh_tien,
+            ''
+        ]);
+        dataRowsGs.push([
+            '',
+            'TỔNG CỘNG',
+            '',
+            ...activeDaysAn.map(wd => gsSummaryGvEx.rows.filter(g => (g.ngay_gs || []).includes(wd.dateStr)).length || ''),
+            gsSummaryGvEx.totalDays,
+            '',
+            gsSummaryGvEx.totalMoney,
+            ''
+        ]);
+        const wsGs = XLSX.utils.aoa_to_sheet([
+            [`BẢNG TÍNH CÔNG TRỰC GIÁM SÁT BÁN TRÚ${timeLabel ? ' - ' + timeLabel.toUpperCase() : ''} - NĂM HỌC ${namHoc}`],
+            [`(Từ ngày ${tuNgayDMY} đến ${denNgayDMY} — ĐG: ${gsSummaryGvEx.donGia.toLocaleString('vi-VN')}đ/ngày)`],
+            [],
+            headerRowGs,
+            ...dataRowsGs
+        ]);
+        wsGs['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: headerRowGs.length - 1 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: headerRowGs.length - 1 } }];
+        XLSX.utils.book_append_sheet(wb, wsGs, 'Công GS Bán Trú');
+
         XLSX.writeFile(wb, `bang-cong-gv_${tuNgayGV}_den_${denNgayGV}.xlsx`);
     };
 
@@ -2874,9 +2999,42 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                 </div>
             </div>`;
 
+            const gsSummaryGvPdf = computeGsBanTruFromDates(activeDaysAn.map(d => d.dateStr), donGiaGsBanTru);
+            let thGs = `<tr><th class="c" style="width:36px;">STT</th><th class="name-hdr">Họ và tên (Lịch trực)</th>`;
+            activeDaysAn.forEach(wd => {
+                const parts = wd.dateStr.split('-');
+                thGs += `<th class="c" style="min-width:30px; padding:3px 1px; line-height:1.2;">
+                    <div>T${wd.dowStr}</div>
+                    <div style="font-size:7.5pt; font-weight:normal; margin-top:2px;">${parts[2]}/${parts[1]}</div>
+                </th>`;
+            });
+            thGs += `<th class="c" style="width:55px; font-weight:bold; color:#b45309;">Số ngày</th><th class="c" style="width:98px; font-weight:bold;">Thành tiền<br><span style="font-size:7pt;font-weight:normal;">(${gsSummaryGvPdf.donGia.toLocaleString('vi-VN')}đ/ngày)</span></th><th class="c" style="width:85px; font-weight:bold;">Ký tên</th></tr>`;
+
+            let tbodyGs = '';
+            gsSummaryGvPdf.rows.forEach((g, idx) => {
+                let tr = `<tr><td class="c">${idx + 1}</td><td class="name"><strong>${g.ho_ten}</strong> <span style="font-size:8.5pt;color:#475569;">(${g.lich_truc})</span></td>`;
+                activeDaysAn.forEach(wd => {
+                    const hasGs = (g.ngay_gs || []).includes(wd.dateStr);
+                    tr += `<td class="c">${hasGs ? '✓' : ''}</td>`;
+                });
+                tr += `<td class="c" style="font-weight:bold; color:#b45309;">${g.so_ca}</td><td style="text-align:right;padding-right:6px;font-weight:bold;">${g.thanh_tien.toLocaleString('vi-VN')} đ</td><td class="c" style="height:28px;"></td></tr>`;
+                tbodyGs += tr;
+            });
+            tbodyGs += `<tr style="font-weight:bold; background:#f9fafb;">
+                <td class="c" colspan="2">TỔNG CỘNG</td>
+                ${activeDaysAn.map(wd => {
+                    const cnt = gsSummaryGvPdf.rows.filter(g => (g.ngay_gs || []).includes(wd.dateStr)).length;
+                    return `<td class="c">${cnt || ''}</td>`;
+                }).join('')}
+                <td class="c" style="font-weight:bold; color:#b45309; font-size:11pt;">${gsSummaryGvPdf.totalDays}</td>
+                <td style="text-align:right;padding-right:6px;font-weight:bold;color:#b91c1c;">${gsSummaryGvPdf.totalMoney.toLocaleString('vi-VN')} đ</td>
+                <td class="c"></td>
+            </tr>`;
+
             const pageAn = renderPage(`BẢNG TÍNH CÔNG BÁN TRÚ ĂN${timeLabel ? ' - ' + timeLabel.toUpperCase() : ''}`, thAn, tbodyAn);
             const pageNgu = renderPage(`BẢNG TÍNH CÔNG BÁN TRÚ NGỦ${timeLabel ? ' - ' + timeLabel.toUpperCase() : ''}`, thNgu, tbodyNgu);
-            const htmlPages = `${pageAn}\n${pageNgu}`;
+            const pageGs = renderPage(`BẢNG TÍNH CÔNG TRỰC GIÁM SÁT BÁN TRÚ${timeLabel ? ' - ' + timeLabel.toUpperCase() : ''}`, thGs, tbodyGs);
+            const htmlPages = `${pageAn}\n${pageNgu}\n${pageGs}`;
 
             const w = window.open('', '_blank');
             if (!w) return alert('Trình duyệt chặn popup!');
@@ -4309,6 +4467,60 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                                     </table>
                                 </div>
                             </div>
+
+                            {/* Bảng Thống kê Trực Giám sát Bán trú theo lịch Thứ 2, 3 & Thứ 4, 5 */}
+                            <div className="bc-detail-section" style={{ marginTop: 18 }}>
+                                <div className="bc-detail-header">
+                                    <h3>
+                                        <i className="fas fa-user-shield" style={{ color: '#d97706' }}></i> Thống kê Trực Giám sát Bán trú — {selectedKy?.ten_ky || ''}
+                                        <span style={{ fontSize: '0.85rem', fontWeight: 400, color: '#64748b', marginLeft: 8 }}>
+                                            (Từ {formatDateDMY(tuNgayGV)} đến {formatDateDMY(denNgayGV)})
+                                        </span>
+                                    </h3>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '6px 12px', fontSize: '0.8rem', fontWeight: 700, color: '#b45309' }}>
+                                        <i className="fas fa-tag"></i>
+                                        <span>Đơn giá: {gsBanTruKySummary.donGia.toLocaleString('vi-VN')}đ/ngày</span>
+                                    </div>
+                                </div>
+                                <div style={{ overflowX: 'auto' }}>
+                                    <table className="data-table">
+                                        <thead>
+                                            <tr>
+                                                <th style={{ width: 44 }}>STT</th>
+                                                <th>Họ và tên</th>
+                                                <th style={{ textAlign: 'center' }}>Lịch trực phân công</th>
+                                                <th style={{ textAlign: 'center' }}>Số ngày công</th>
+                                                <th style={{ textAlign: 'right' }}>Đơn giá</th>
+                                                <th style={{ textAlign: 'right', minWidth: 160 }}>Thành tiền (VNĐ)</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {gsBanTruKySummary.rows.map((g, idx) => (
+                                                <tr key={g.id}>
+                                                    <td style={{ textAlign: 'center', color: '#64748b', fontWeight: 600 }}>{idx + 1}</td>
+                                                    <td><strong>{g.ho_ten}</strong></td>
+                                                    <td style={{ textAlign: 'center' }}>
+                                                        <span className="badge" style={{ background: '#fef3c7', color: '#92400e', fontWeight: 700 }}>
+                                                            {g.lich_truc}
+                                                        </span>
+                                                    </td>
+                                                    <td style={{ textAlign: 'center', fontWeight: 700, color: '#b45309' }}>{g.so_ca} ngày</td>
+                                                    <td style={{ textAlign: 'right', color: '#475569' }}>{gsBanTruKySummary.donGia.toLocaleString('vi-VN')}đ</td>
+                                                    <td style={{ textAlign: 'right', fontWeight: 800, color: '#00b894' }}>{g.thanh_tien.toLocaleString('vi-VN')}đ</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                        <tfoot>
+                                            <tr style={{ background: 'linear-gradient(90deg,rgba(245,158,11,.08),rgba(234,179,8,.05))' }}>
+                                                <td colSpan={3} style={{ fontWeight: 800, fontSize: '.9rem' }}><i className="fas fa-sigma" style={{ color: '#d97706', marginRight: 4 }}></i>TỔNG CỘNG</td>
+                                                <td style={{ textAlign: 'center', fontWeight: 800, color: '#b45309' }}>{gsBanTruKySummary.totalDays} ngày</td>
+                                                <td></td>
+                                                <td style={{ textAlign: 'right', fontWeight: 800, color: '#00b894', fontSize: '1.02rem' }}>{gsBanTruKySummary.totalMoney.toLocaleString('vi-VN')}đ</td>
+                                            </tr>
+                                        </tfoot>
+                                    </table>
+                                </div>
+                            </div>
                         </div>
                     )}
 
@@ -4599,6 +4811,57 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                                                 </tr>
                                             </tfoot>
                                         )}
+                                    </table>
+                                </div>
+                            </div>
+
+                            {/* Bảng 3: Thống kê Trực Giám sát Bán trú theo khoảng ngày */}
+                            <div className="bc-detail-section" style={{ marginTop: 18 }}>
+                                <div className="bc-detail-header">
+                                    <h3>
+                                        <i className="fas fa-user-shield" style={{ color: '#d97706' }}></i> Thống kê Trực Giám sát Bán trú ({formatDateDMY(tkTuNgay)} đến {formatDateDMY(tkDenNgay)})
+                                    </h3>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '6px 12px', fontSize: '0.8rem', fontWeight: 700, color: '#b45309' }}>
+                                        <i className="fas fa-tag"></i>
+                                        <span>Đơn giá: {gsBanTruThongKeSummary.donGia.toLocaleString('vi-VN')}đ/ngày</span>
+                                    </div>
+                                </div>
+                                <div style={{ overflowX: 'auto' }}>
+                                    <table className="data-table">
+                                        <thead>
+                                            <tr>
+                                                <th style={{ width: 44 }}>STT</th>
+                                                <th>Họ và tên</th>
+                                                <th style={{ textAlign: 'center' }}>Lịch trực phân công</th>
+                                                <th style={{ textAlign: 'center' }}>Số ngày công</th>
+                                                <th style={{ textAlign: 'right' }}>Đơn giá</th>
+                                                <th style={{ textAlign: 'right', minWidth: 160 }}>Thành tiền (VNĐ)</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {gsBanTruThongKeSummary.rows.map((g, idx) => (
+                                                <tr key={g.id}>
+                                                    <td style={{ textAlign: 'center', color: '#64748b', fontWeight: 600 }}>{idx + 1}</td>
+                                                    <td><strong>{g.ho_ten}</strong></td>
+                                                    <td style={{ textAlign: 'center' }}>
+                                                        <span className="badge" style={{ background: '#fef3c7', color: '#92400e', fontWeight: 700 }}>
+                                                            {g.lich_truc}
+                                                        </span>
+                                                    </td>
+                                                    <td style={{ textAlign: 'center', fontWeight: 700, color: '#b45309' }}>{g.so_ca} ngày</td>
+                                                    <td style={{ textAlign: 'right', color: '#475569' }}>{gsBanTruThongKeSummary.donGia.toLocaleString('vi-VN')}đ</td>
+                                                    <td style={{ textAlign: 'right', fontWeight: 800, color: '#00b894' }}>{g.thanh_tien.toLocaleString('vi-VN')}đ</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                        <tfoot>
+                                            <tr style={{ background: 'linear-gradient(90deg,rgba(245,158,11,.08),rgba(234,179,8,.05))' }}>
+                                                <td colSpan={3} style={{ fontWeight: 800, fontSize: '.9rem' }}><i className="fas fa-sigma" style={{ color: '#d97706', marginRight: 4 }}></i>TỔNG CỘNG</td>
+                                                <td style={{ textAlign: 'center', fontWeight: 800, color: '#b45309' }}>{gsBanTruThongKeSummary.totalDays} ngày</td>
+                                                <td></td>
+                                                <td style={{ textAlign: 'right', fontWeight: 800, color: '#00b894', fontSize: '1.02rem' }}>{gsBanTruThongKeSummary.totalMoney.toLocaleString('vi-VN')}đ</td>
+                                            </tr>
+                                        </tfoot>
                                     </table>
                                 </div>
                             </div>

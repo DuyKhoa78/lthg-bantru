@@ -24,8 +24,13 @@ const COLUMN_DISPLAY_MAP = {
   cap_nhat_tt: { title: 'Cập nhật TT & VS', sub: 'Hàng tháng', type: 'green', width: 98, tooltip: 'Cập nhật thông tin & VS: Hỗ trợ phân mục Định kỳ (màu đỏ) hoặc Một lần (màu xanh).' },
   thiet_bi: { title: 'Trực thiết bị', sub: 'ĐG 100k', type: 'days', width: 72, tooltip: 'Trực thiết bị (100.000đ/ca) - Cho phép chỉnh sửa' },
   gs_an: { title: 'Giám sát ăn', sub: 'ĐG 100k', type: 'days', width: 78, tooltip: 'Giám sát ăn (100.000đ/ca) - Khóa theo chấm công thực tế' },
-  gs_ban_tru: { title: 'GS bán trú', sub: 'ĐG 250k', type: 'days', width: 78, tooltip: 'Giám sát bán trú (250.000đ/ngày) - Phân công nghiệp vụ' },
+  gs_ban_tru: { title: 'GS bán trú', sub: 'ĐG 250k', type: 'days', width: 78, tooltip: 'Giám sát bán trú (250.000đ/ngày): Vũ Quốc Phong (Thứ 2, 3), Huỳnh Đức Vịnh (Thứ 4, 5)' },
 };
+
+function isDirectEntryCategory(col) {
+  const loai = col?.loai_tinh || col?.loai_tinh_toan || '';
+  return loai === 'truc_tiep' || loai === 'nhap_truc_tiep';
+}
 
 function getColDisplay(col) {
   const isLocked = ['truc_phong', 'bt_an', 'gs_an'].includes(col?.ma_khoan_chi);
@@ -37,20 +42,24 @@ function getColDisplay(col) {
     }
     return { ...item, sub, fullTitle: item.tooltip || col.ten_khoan_chi, isLocked };
   }
-  let sub = 'Trực tiếp';
-  let type = 'direct';
+  const isDirect = isDirectEntryCategory(col);
+  let sub = isDirect ? (formatTanSuat(col.tan_suat) || 'Định kỳ') : 'Trực tiếp';
+  let type = isDirect ? 'green' : 'direct';
   if (col.loai_tinh === 'nguon_truc_an') { sub = 'KT 100k'; type = 'nguon'; }
   else if (col.loai_tinh === 'nguon_truc_ngu') { sub = 'Ngủ 180k'; type = 'nguon'; }
   else if (col.loai_tinh === 'ngay_don_gia' || col.loai_tinh === 'so_ngay_don_gia') {
     sub = `ĐG ${Math.round((col.don_gia_mac_dinh || 0) / 1000)}k`;
     type = 'days';
   }
+  const fullTitle = isDirect
+    ? `${col.ten_khoan_chi}: Hỗ trợ phân mục Định kỳ (màu đỏ) hoặc Một lần (màu xanh). Rê chuột vào từng ô để xem chi tiết.`
+    : col.ten_khoan_chi;
   return {
     title: col.ten_khoan_chi && col.ten_khoan_chi.length > 18 ? col.ten_khoan_chi.slice(0, 16) + '...' : (col.ten_khoan_chi || ''),
     sub,
     type,
     width: 95,
-    fullTitle: col.ten_khoan_chi,
+    fullTitle,
     isLocked,
   };
 }
@@ -106,6 +115,7 @@ export default function TongHopChiTra() {
     so_tien_dieu_chinh: 0,
     ly_do_dieu_chinh: '',
     tan_suat: 'dinh_ky',
+    duoc_chon: true,
     ghi_chu: '',
   });
 
@@ -360,7 +370,7 @@ export default function TongHopChiTra() {
         if (!ct && Array.isArray(nn.chi_tiet_khoan_chi)) {
           ct = nn.chi_tiet_khoan_chi.find((c) => c.ma_khoan_chi === col.ma_khoan_chi);
         }
-        const val = parseFloat(ct?.thanh_tien) || 0;
+        const val = ct?.duoc_chon === false ? 0 : (parseFloat(ct?.thanh_tien) || 0);
         sums[col.ma_khoan_chi] = (sums[col.ma_khoan_chi] || 0) + val;
       });
       grandTotal += parseFloat(nn.tong_tien) || 0;
@@ -745,6 +755,11 @@ export default function TongHopChiTra() {
     []
   );
 
+  const isVuQuocPhongRecipient = useCallback((recipient) => {
+    const name = (recipient?.ho_ten || '').trim().toLowerCase();
+    return name.includes('vũ quốc phong') || name.includes('quốc phong');
+  }, []);
+
   const isHuynhDucVinhRecipient = useCallback((recipient) => {
     const name = (recipient?.ho_ten || '').trim().toLowerCase();
     return name.includes('huỳnh đức vịnh') || name.includes('đức vịnh');
@@ -755,15 +770,15 @@ export default function TongHopChiTra() {
     // 3 cột tuyệt đối không được chỉnh sửa (trừ Super Admin)
     if (STRICT_LOCKED_CATEGORIES.has(col.ma_khoan_chi)) return true;
 
-    // Khoản gs_ban_tru: người khác khóa, riêng Huỳnh Đức Vịnh được phép sửa
+    // Khoản gs_ban_tru: tự động tính theo lịch (Vũ Quốc Phong: T2,3; Huỳnh Đức Vịnh: T4,5); cho phép 2 nhân sự phụ trách chỉnh sửa khi cần
     if (col.ma_khoan_chi === 'gs_ban_tru') {
-      const isVinh = recipient ? isHuynhDucVinhRecipient(recipient) : false;
-      return !isVinh;
+      const isGsAssignee = recipient ? (isVuQuocPhongRecipient(recipient) || isHuynhDucVinhRecipient(recipient)) : false;
+      return !isGsAssignee;
     }
 
     const loai = col.loai_tinh || col.loai_tinh_toan || '';
     return loai.startsWith('nguon_');
-  }, [STRICT_LOCKED_CATEGORIES, isHuynhDucVinhRecipient]);
+  }, [STRICT_LOCKED_CATEGORIES, isVuQuocPhongRecipient, isHuynhDucVinhRecipient]);
 
   const handleOpenCellEdit = (recipient, col, ctParam) => {
     if (kyInfo?.trang_thai === 'da_chot' && !isSuperAdmin) {
@@ -783,22 +798,21 @@ export default function TongHopChiTra() {
     }
     ct = ct || {};
 
-    const isVinh = isHuynhDucVinhRecipient(recipient);
     const initialDonGia = parseFloat(
       ct.don_gia || col.don_gia_mac_dinh || (col.ma_khoan_chi === 'gs_ban_tru' ? 250000 : (col.ma_khoan_chi === 'y_te' ? 70000 : (col.ma_khoan_chi === 'truc_phong' ? 180000 : 100000)))
     ) || 0;
-    const currentThanhTien = parseFloat(ct.thanh_tien) || 0;
+    const currentThanhTien = parseFloat(ct.thanh_tien_goc !== undefined ? ct.thanh_tien_goc : ct.thanh_tien) || 0;
     let computedSoNgay = ct.so_ngay !== undefined && ct.so_ngay !== null && Number(ct.so_ngay) > 0
       ? Number(ct.so_ngay)
-      : (isVinh && col.ma_khoan_chi === 'gs_ban_tru' ? 9 : (initialDonGia > 0 && currentThanhTien > 0 ? Math.round(currentThanhTien / initialDonGia) : 0));
+      : (initialDonGia > 0 && currentThanhTien > 0 ? Math.round(currentThanhTien / initialDonGia) : 0);
     const initialSoNgay = Math.round(computedSoNgay || 0);
     const initialSoTienNhap = parseFloat(
       ct.so_tien_nhap !== undefined && parseFloat(ct.so_tien_nhap) > 0
         ? ct.so_tien_nhap
         : ct.tien_nhap !== undefined && parseFloat(ct.tien_nhap) > 0
         ? ct.tien_nhap
-        : ct.thanh_tien !== undefined && parseFloat(ct.thanh_tien) > 0
-        ? ct.thanh_tien
+        : currentThanhTien > 0
+        ? currentThanhTien
         : ct.tien_nguon || 0
     ) || 0;
 
@@ -818,6 +832,9 @@ export default function TongHopChiTra() {
         initialTanSuat = col.tan_suat || 'dinh_ky';
       }
     }
+    if (isDirectEntryCategory(col) && initialTanSuat !== 'dinh_ky') {
+      initialTanSuat = 'mot_lan';
+    }
 
     setEditingCell({
       recipient,
@@ -832,6 +849,7 @@ export default function TongHopChiTra() {
       so_tien_dieu_chinh: parseFloat(ct.tien_dieu_chinh || ct.so_tien_dieu_chinh) || 0,
       ly_do_dieu_chinh: ct.ly_do_dieu_chinh || '',
       tan_suat: initialTanSuat,
+      duoc_chon: ct.duoc_chon !== false,
       ghi_chu: ct.ghi_chu || '',
     });
 
@@ -855,6 +873,7 @@ export default function TongHopChiTra() {
         tien_dieu_chinh: cellForm.so_tien_dieu_chinh,
         so_tien_dieu_chinh: cellForm.so_tien_dieu_chinh,
         ly_do_dieu_chinh: cellForm.ly_do_dieu_chinh,
+        duoc_chon: cellForm.duoc_chon !== false,
         ghi_chu: cellForm.ghi_chu ? cellForm.ghi_chu.trim() : '',
       };
 
@@ -865,6 +884,24 @@ export default function TongHopChiTra() {
       }
     } catch (err) {
       alert('Không thể lưu thay đổi: ' + (err.response?.data?.error || err.message));
+    }
+  };
+
+  const handleResetCellToAuto = async () => {
+    if (!editingCell || !kyInfo?.id) return;
+    try {
+      const res = await api.put(`/api/ketoan/ky-tong-hop/${kyInfo.id}/chi-tiet-khoan`, {
+        nguoi_nhan_id: editingCell.recipient.id,
+        ho_ten: editingCell.recipient.ho_ten,
+        ma_khoan_chi: editingCell.category.ma_khoan_chi,
+        reset_auto: true,
+      });
+      if (res.data?.ok) {
+        setShowCellEditModal(false);
+        fetchKyDetail(kyInfo.id);
+      }
+    } catch (err) {
+      alert('Không thể đồng bộ từ ngày CSDL: ' + (err.response?.data?.error || err.message));
     }
   };
 
@@ -1004,7 +1041,8 @@ export default function TongHopChiTra() {
             if (!ct && Array.isArray(r.chi_tiet_khoan_chi)) {
               ct = r.chi_tiet_khoan_chi.find((item) => item.ma_khoan_chi === c.ma_khoan_chi);
             }
-            const v = parseFloat(ct?.thanh_tien) || 0;
+            const isCellSelected = ct?.duoc_chon !== false;
+            const v = isCellSelected ? (parseFloat(ct?.thanh_tien) || 0) : 0;
             const cellColor = isPrintMode ? '#000000' : (v > 0 ? '#0f172a' : '#94a3b8');
             const cellBorder = isPrintMode ? '#000000' : '#cbd5e1';
             return `<td style="padding: 2.2px 3px; font-size: 7.8pt; border: 1px solid ${cellBorder}; text-align: ${v > 0 ? 'right' : 'center'}; white-space: nowrap; color: ${cellColor}; font-weight: ${v > 0 ? '500' : 'normal'}; background: #ffffff !important;">${v > 0 ? formatVND(v) : ''}</td>`;
@@ -1396,7 +1434,9 @@ export default function TongHopChiTra() {
     if (!ct && Array.isArray(recipient.chi_tiet_khoan_chi)) {
       ct = recipient.chi_tiet_khoan_chi.find((c) => c.ma_khoan_chi === col.ma_khoan_chi);
     }
-    const amount = parseFloat(ct?.thanh_tien) || 0;
+    const isCellSelected = ct?.duoc_chon !== false;
+    const rawAmount = parseFloat(ct?.thanh_tien_goc !== undefined ? ct.thanh_tien_goc : ct?.thanh_tien) || 0;
+    const amount = isCellSelected ? (parseFloat(ct?.thanh_tien) || 0) : 0;
 
     const nameNorm = (recipient.ho_ten || '').toLowerCase();
     const isPhamThiThanhHa = nameNorm.includes('thanh hà');
@@ -1422,17 +1462,15 @@ export default function TongHopChiTra() {
       cellClass += ' direct-cell';
     }
 
-    // Chỉ tô màu nổi bật khi có số tiền phát sinh > 0
-    if (amount > 0) {
+    // Chỉ tô màu nổi bật khi đang được tích chọn và có số tiền > 0
+    if (!isCellSelected && rawAmount > 0) {
+      cellClass += ' thct-cell-unchecked';
+    } else if (amount > 0) {
       if ((isVuQuocPhong || isHuynhDucVinh) && col.ma_khoan_chi === 'gs_ban_tru') {
         // Vũ Quốc Phong và Huỳnh Đức Vịnh trực giám sát bán trú đều tô vàng
         cellClass += ' thct-cell-yellow-highlight';
-      } else if (
-        col.ma_khoan_chi === 'tiep_nhan_vd' ||
-        col.ma_khoan_chi === 'cap_nhat_tt' ||
-        col.ma_khoan_chi === 'vs_bv'
-      ) {
-        // Chỉ áp dụng các ô trong 3 cột màu xanh:
+      } else if (isDirectEntryCategory(col)) {
+        // Áp dụng cho tất cả cột nhập trực tiếp (cố định & cột thêm mới):
         // Nếu định kì thì màu đỏ, nền đỏ; còn không (1 lần) thì màu xanh
         if (effectiveTanSuat === 'dinh_ky') {
           cellClass += ' thct-cell-red-highlight';
@@ -1460,7 +1498,10 @@ export default function TongHopChiTra() {
     const customNote = hasNote ? `💬 CHÚ THÍCH: ${ct.ghi_chu.trim()}` : '';
 
     let tooltip;
-    if (col.ma_khoan_chi === 'tiep_nhan_vd' || col.ma_khoan_chi === 'cap_nhat_tt' || col.ma_khoan_chi === 'vs_bv') {
+    if (!isCellSelected && rawAmount > 0) {
+      const mainInfo = `${recipient.ho_ten} | ${col.ten_khoan_chi}: ĐÃ BỎ CHỌN (${formatVND(rawAmount)})\n• Không tính vào Tổng cộng, In, Xuất PDF/Excel và Chốt kỳ\n• Nhấn vào ô để tích chọn lại`;
+      tooltip = hasNote ? `${customNote}\n────────────────────────\n${mainInfo}` : mainInfo;
+    } else if (isDirectEntryCategory(col)) {
       const tanSuatLabel = effectiveTanSuat === 'dinh_ky'
         ? 'Định kỳ (Màu đỏ, nền đỏ - Phụ cấp cố định hàng tháng)'
         : 'Một lần (Màu xanh - Phụ cấp phát sinh đột xuất)';
@@ -1506,7 +1547,8 @@ export default function TongHopChiTra() {
         mainInfo = `${recipient.ho_ten} | Chăm sóc Y tế: ${formatVND(amount)} (${effectiveDays} ngày × ${formatVND(dg)})`;
       } else if (col.ma_khoan_chi === 'gs_ban_tru') {
         const dg = effectiveDonGia || 250000;
-        mainInfo = `${recipient.ho_ten} | GS bán trú: ${formatVND(amount)} (${effectiveDays} ngày × ${formatVND(dg)})`;
+        const lichLabel = isVuQuocPhong ? ' (Thứ 2, 3)' : (isHuynhDucVinh ? ' (Thứ 4, 5)' : '');
+        mainInfo = `${recipient.ho_ten} | GS bán trú${lichLabel}: ${formatVND(amount)} (${effectiveDays} ngày × ${formatVND(dg)})`;
       } else if (loai === 'ngay_don_gia' || loai === 'so_ngay_don_gia') {
         mainInfo = `${recipient.ho_ten} | ${col.ten_khoan_chi}: ${formatVND(amount)} (${effectiveDays} ngày × ${formatVND(effectiveDonGia)})`;
       } else {
@@ -1525,7 +1567,11 @@ export default function TongHopChiTra() {
         style={isKyDaChot ? { cursor: 'default' } : undefined}
         title={tooltip}
       >
-        {amount > 0 ? formatTien(amount) : ''}
+        {!isCellSelected && rawAmount > 0 ? (
+          <span className="thct-cell-amount-strike">{formatTien(rawAmount)}</span>
+        ) : (
+          amount > 0 ? formatTien(amount) : ''
+        )}
       </td>
     );
   };
@@ -2167,46 +2213,108 @@ export default function TongHopChiTra() {
                 {/* Khoản tính theo ngày x đơn giá */}
                 {(editingCell.category.loai_tinh === 'ngay_don_gia' ||
                   editingCell.category.loai_tinh === 'so_ngay_don_gia' ||
-                  editingCell.category.loai_tinh_toan === 'ngay_don_gia') && (
-                  <div className="thct-form-row">
-                    <div className="thct-form-group">
-                      <label>Số ngày thực hiện *</label>
-                      <input
-                        type="number"
-                        step="1"
-                        min="0"
-                        required
-                        className="thct-form-input"
-                        value={cellForm.so_ngay !== undefined && cellForm.so_ngay !== null ? Math.round(Number(cellForm.so_ngay)) : 0}
-                        onChange={(e) => setCellForm({ ...cellForm, so_ngay: Math.max(0, parseInt(e.target.value, 10) || 0) })}
-                      />
-                    </div>
-                    <div className="thct-form-group">
-                      <label>Đơn giá (đ/ngày)</label>
-                      <input
-                        type="text"
-                        readOnly
-                        className="thct-form-input"
-                        style={{
-                          backgroundColor: '#f1f5f9',
-                          cursor: 'not-allowed',
-                          color: '#1e293b',
-                          fontWeight: 600,
-                        }}
-                        value={`${formatVND(cellForm.don_gia || editingCell.category?.don_gia_mac_dinh || 250000)} / ngày`}
-                      />
-                    </div>
-                  </div>
-                )}
+                  editingCell.category.loai_tinh_toan === 'ngay_don_gia') && (() => {
+                  const unitPrice = cellForm.don_gia || editingCell.category?.don_gia_mac_dinh || 250000;
+                  const sourceMoney = parseFloat(editingCell.cellData?.tien_nguon) || 0;
+                  const sourceDays = unitPrice > 0 && sourceMoney > 0 ? Math.round(sourceMoney / unitPrice) : 0;
+                  const isGsBanTru = editingCell.category?.ma_khoan_chi === 'gs_ban_tru';
+                  const scheduleHint = isGsBanTru
+                    ? (isVuQuocPhongRecipient(editingCell.recipient)
+                      ? ' (Thứ 2, Thứ 3 trong kỳ)'
+                      : isHuynhDucVinhRecipient(editingCell.recipient)
+                        ? ' (Thứ 4, Thứ 5 trong kỳ)'
+                        : '')
+                    : '';
+                  const isManualMismatch =
+                    editingCell.cellData?.nguon_cap_nhat === 'manual' ||
+                    (sourceDays > 0 && Math.round(Number(cellForm.so_ngay) || 0) !== sourceDays);
+
+                  return (
+                    <>
+                      {sourceMoney > 0 && (
+                        <div
+                          className="thct-form-group"
+                          style={{
+                            background: isManualMismatch ? '#fffbeb' : '#eff6ff',
+                            border: `1px solid ${isManualMismatch ? '#fcd34d' : '#bfdbfe'}`,
+                            padding: '10px 12px',
+                            borderRadius: '8px',
+                            marginBottom: '10px',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: '10px',
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <div>
+                            <div style={{ fontSize: '0.8rem', color: isManualMismatch ? '#92400e' : '#1e40af', fontWeight: 600 }}>
+                              Tự động từ ngày bán trú{scheduleHint}:
+                            </div>
+                            <div style={{ fontSize: '0.96rem', fontWeight: 'bold', color: isManualMismatch ? '#b45309' : '#1e3a8a' }}>
+                              {sourceDays} ngày × {formatVND(unitPrice)} = {formatVND(sourceMoney)}
+                            </div>
+                          </div>
+                          {isManualMismatch && (
+                            <button
+                              type="button"
+                              onClick={handleResetCellToAuto}
+                              style={{
+                                background: '#0284c7',
+                                color: '#fff',
+                                border: 'none',
+                                borderRadius: '6px',
+                                padding: '6px 10px',
+                                fontSize: '0.8rem',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <i className="fas fa-sync-alt" style={{ marginRight: 5 }}></i>
+                              Lấy theo ngày ({sourceDays} ngày)
+                            </button>
+                          )}
+                        </div>
+                      )}
+                      <div className="thct-form-row">
+                        <div className="thct-form-group">
+                          <label>Số ngày thực hiện *</label>
+                          <input
+                            type="number"
+                            step="1"
+                            min="0"
+                            required
+                            className="thct-form-input"
+                            value={cellForm.so_ngay !== undefined && cellForm.so_ngay !== null ? Math.round(Number(cellForm.so_ngay)) : 0}
+                            onChange={(e) => setCellForm({ ...cellForm, so_ngay: Math.max(0, parseInt(e.target.value, 10) || 0) })}
+                          />
+                        </div>
+                        <div className="thct-form-group">
+                          <label>Đơn giá (đ/ngày)</label>
+                          <input
+                            type="text"
+                            readOnly
+                            className="thct-form-input"
+                            style={{
+                              backgroundColor: '#f1f5f9',
+                              cursor: 'not-allowed',
+                              color: '#1e293b',
+                              fontWeight: 600,
+                            }}
+                            value={`${formatVND(unitPrice)} / ngày`}
+                          />
+                        </div>
+                      </div>
+                    </>
+                  );
+                })()}
 
                 {/* Khoản nhập tiền trực tiếp & Hình thức tính (Định kỳ / Một lần) trên cùng một hàng đều đặn, đẹp mắt */}
-                {(editingCell.category.loai_tinh === 'truc_tiep' || editingCell.category.loai_tinh_toan === 'nhap_truc_tiep') && (
+                {isDirectEntryCategory(editingCell.category) && (
                   <div
                     style={{
                       display: 'grid',
-                      gridTemplateColumns: ['vs_bv', 'tiep_nhan_vd', 'cap_nhat_tt'].includes(editingCell.category?.ma_khoan_chi)
-                        ? '1fr 1.25fr'
-                        : '1fr',
+                      gridTemplateColumns: '1fr 1.25fr',
                       gap: '14px',
                       alignItems: 'start',
                       marginBottom: '12px',
@@ -2268,8 +2376,7 @@ export default function TongHopChiTra() {
                     </div>
 
                     {/* Cột phải: 2 cái lựa chọn (Định kỳ & Một lần) được đưa lên cùng hàng */}
-                    {['vs_bv', 'tiep_nhan_vd', 'cap_nhat_tt'].includes(editingCell.category?.ma_khoan_chi) && (
-                      <div>
+                    <div>
                         <div
                           style={{
                             display: 'flex',
@@ -2352,7 +2459,6 @@ export default function TongHopChiTra() {
                           </label>
                         </div>
                       </div>
-                    )}
                   </div>
                 )}
 
@@ -2428,6 +2534,34 @@ export default function TongHopChiTra() {
                   </div>
                 </div>
 
+                {/* Tích chọn / bỏ chọn tính vào tổng kỳ */}
+                {editingCell.cellData?.id && (
+                  <label
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      marginBottom: '10px',
+                      padding: '8px 10px',
+                      borderRadius: '6px',
+                      background: cellForm.duoc_chon !== false ? '#f0fdf4' : '#f8fafc',
+                      border: `1px solid ${cellForm.duoc_chon !== false ? '#bbf7d0' : '#cbd5e1'}`,
+                      cursor: 'pointer',
+                      fontSize: '0.84rem',
+                      fontWeight: 600,
+                      color: cellForm.duoc_chon !== false ? '#166534' : '#64748b',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={cellForm.duoc_chon !== false}
+                      onChange={(e) => setCellForm({ ...cellForm, duoc_chon: e.target.checked })}
+                      style={{ width: 15, height: 15, accentColor: '#16a34a', cursor: 'pointer', margin: 0 }}
+                    />
+                    <span>Tính khoản chi này vào Tổng cộng, In &amp; Xuất báo cáo</span>
+                  </label>
+                )}
+
                 {/* Dự kiến thành tiền */}
                 <div
                   style={{
@@ -2441,8 +2575,9 @@ export default function TongHopChiTra() {
                   }}
                 >
                   <span style={{ fontSize: '0.82rem', color: '#475569', fontWeight: 600 }}>Thành tiền sau điều chỉnh:</span>
-                  <strong style={{ fontSize: '1.05rem', color: '#0284c7' }}>
-                    {formatVND(
+                  {(() => {
+                    const previewAmt = Math.max(
+                      0,
                       (editingCell.category.loai_tinh === 'ngay_don_gia' ||
                       editingCell.category.loai_tinh === 'so_ngay_don_gia' ||
                       editingCell.category.loai_tinh_toan === 'ngay_don_gia'
@@ -2452,8 +2587,20 @@ export default function TongHopChiTra() {
                         ? cellForm.so_tien_nhap || 0
                         : parseFloat(editingCell.cellData.tien_nguon || editingCell.cellData.so_tien_nguon) || 0) +
                         (cellForm.so_tien_dieu_chinh || 0)
-                    )}
-                  </strong>
+                    );
+                    if (cellForm.duoc_chon === false) {
+                      return (
+                        <strong style={{ fontSize: '1rem', color: '#64748b' }}>
+                          0 đ <span style={{ fontSize: '0.78rem', fontWeight: 500 }}>(đã bỏ chọn — gốc {formatVND(previewAmt)})</span>
+                        </strong>
+                      );
+                    }
+                    return (
+                      <strong style={{ fontSize: '1.05rem', color: '#0284c7' }}>
+                        {formatVND(previewAmt)}
+                      </strong>
+                    );
+                  })()}
                 </div>
               </div>
               <div className="thct-modal-footer" style={{ padding: '10px 18px' }}>

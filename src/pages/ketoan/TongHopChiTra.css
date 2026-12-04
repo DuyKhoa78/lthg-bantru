@@ -577,6 +577,18 @@
   position: relative;
 }
 
+.thct-table td.thct-cell-unchecked {
+  background-color: #f1f5f9 !important;
+  color: #94a3b8 !important;
+  font-weight: 400 !important;
+}
+
+.thct-cell-amount-strike {
+  text-decoration: line-through;
+  color: #94a3b8;
+  font-weight: 400;
+}
+
 .thct-table tbody td.money-cell:hover {
   outline: 2px solid #2563eb;
   outline-offset: -2px;
