@@ -41,6 +41,7 @@ const PageLoader = () => (
 function AppRoutes() {
   const { user, loading, systemStatus, refreshSystemStatus } = useAuth();
   const isSuperAdmin = Boolean(user && (user.is_superuser === true || user.role === 'super_admin'));
+  const canAccessChiTra = Boolean(user && (isSuperAdmin || user.is_ke_toan || user.role === 'ke_toan'));
 
   if (loading) {
     return <PageLoader />;
@@ -81,7 +82,10 @@ function AppRoutes() {
         <Route path="/thuc-don"        element={<ThucDon />} />
         <Route path="/bao-cao"         element={<BaoCao />} />
         <Route path="/bao-cao-truc"    element={<BaoCaoTrucGV />} />
-        <Route path="/tong-hop-chi-tra" element={<TongHopChiTra />} />
+        <Route
+          path="/tong-hop-chi-tra"
+          element={canAccessChiTra ? <TongHopChiTra /> : <Navigate to="/" replace />}
+        />
 
         {/* Quản lý */}
         <Route path="/giao-vien"      element={<GiaoVien />} />

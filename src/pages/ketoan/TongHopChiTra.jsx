@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { Navigate } from 'react-router-dom';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import api from '../../services/api';
@@ -67,10 +68,10 @@ function getColDisplay(col) {
 export default function TongHopChiTra() {
   const { user, systemStatus } = useAuth();
   const isSuperAdmin = Boolean(
-    user && (user.is_superuser === true || user.role === 'admin' || user.role === 'super_admin')
+    user && (user.is_superuser === true || user.role === 'super_admin')
   );
   const isSuperAdminOrAccountant = Boolean(
-    user && (user.is_superuser || user.role === 'admin' || user.role === 'ke_toan' || user.role === 'super_admin')
+    user && (isSuperAdmin || user.role === 'ke_toan' || user.is_ke_toan)
   );
 
   // Danh sách kỳ và kỳ hiện tại
@@ -240,7 +241,7 @@ export default function TongHopChiTra() {
     try {
       const res = await api.get('/api/giaovien/?limit=500');
       if (res.data?.ok) {
-        setExistingTeachers(res.data.data || []);
+        setExistingTeachers(res.data.giaovien || res.data.data || []);
       }
     } catch (err) {
       console.error('Lỗi tải danh sách giáo viên:', err);
@@ -262,6 +263,7 @@ export default function TongHopChiTra() {
   }, []);
 
   useEffect(() => {
+    if (!isSuperAdminOrAccountant) return;
     fetchKyList();
     api
       .get('/api/cauhinh/')
@@ -271,7 +273,7 @@ export default function TongHopChiTra() {
         }
       })
       .catch(() => {});
-  }, [fetchKyList]);
+  }, [fetchKyList, isSuperAdminOrAccountant]);
 
   useEffect(() => {
     if (selectedKyId) {
@@ -998,23 +1000,86 @@ export default function TongHopChiTra() {
     }
     const todayStr = `Thành phố Hồ Chí Minh, Ngày ${dayStr} tháng ${monthStr} năm ${yearStr}`;
 
-    const activeCols = columns.filter((col) => col.kich_hoat !== false);
+    // Chỉ hiển thị các cột khoản chi đang kích hoạt VÀ có phát sinh giá trị (> 0) trong kỳ khi in / xuất PDF
+    const allRowsForCols = filteredRecipients;
+    const nonEmptyActiveCols = columns.filter((col) => {
+      if (col.kich_hoat === false) return false;
+      if ((columnSums.sums[col.ma_khoan_chi] || 0) > 0) return true;
+      return allRowsForCols.some((r) => {
+        let ct = r.chi_tiet ? r.chi_tiet[col.ma_khoan_chi] : null;
+        if (!ct && Array.isArray(r.chi_tiet_khoan_chi)) {
+          ct = r.chi_tiet_khoan_chi.find((item) => item.ma_khoan_chi === col.ma_khoan_chi);
+        }
+        const isSelected = ct?.duoc_chon !== false;
+        return isSelected && (parseFloat(ct?.thanh_tien) || 0) > 0;
+      });
+    });
+    const activeCols = nonEmptyActiveCols.length > 0
+      ? nonEmptyActiveCols
+      : columns.filter((col) => col.kich_hoat !== false);
+
+    const displayRows = customRows || filteredRecipients;
+    const colCount = activeCols.length;
+    const totalRowCount = displayRows.length;
+    const hasAnyGhiChu = allRowsForCols.some(
+      (r) => r.ghi_chu && String(r.ghi_chu).trim() !== '' && String(r.ghi_chu).trim() !== '-' && String(r.ghi_chu).trim() !== '—'
+    );
+
+    // Tự động cân đối tỷ lệ độ rộng các cột để vừa khít 100% khổ A4 Ngang
+    const wStt = 2.8;
+    const wName = colCount <= 7 ? 16.5 : colCount <= 9 ? 15.0 : colCount <= 11 ? 13.8 : 12.6;
+    const wTotal = colCount <= 8 ? 8.4 : 7.6;
+    const wBank = colCount <= 8 ? 9.4 : 8.5;
+    const wNote = hasAnyGhiChu ? 7.2 : 4.8;
+    const remWidth = Math.max(30, 100 - (wStt + wName + wTotal + wBank + wNote));
+
+    const colWeights = activeCols.map((c) => {
+      if (c.ma_khoan_chi === 'y_te') return 0.86;
+      if (!COLUMN_DISPLAY_MAP[c.ma_khoan_chi]) return 1.15;
+      return 1.0;
+    });
+    const sumWeights = colWeights.reduce((acc, w) => acc + w, 0) || 1;
+    const colWidthsPct = colWeights.map((w) => ((remWidth * w) / sumWeights).toFixed(2));
+
+    // Tự động cân chỉnh cỡ chữ & độ thoáng dòng theo số dòng và số cột
+    const cellPadY = totalRowCount <= 20 ? '4px' : totalRowCount <= 26 ? '3px' : '2.3px';
+    const cellPadX = colCount <= 8 ? '4px' : colCount <= 10 ? '3px' : '2.2px';
+    const dataFontPt = colCount >= 11 ? '7.4pt' : totalRowCount <= 24 ? '8.2pt' : '7.9pt';
+    const thTitleFontPt = colCount >= 11 ? '7.2pt' : colCount <= 8 ? '8pt' : '7.6pt';
+    const thSubFontPt = colCount >= 11 ? '6.4pt' : '6.8pt';
+    const sigSpacePx = totalRowCount <= 22 ? 50 : totalRowCount <= 27 ? 42 : 34;
+
+    const colGroupHtml = `
+      <colgroup>
+        <col style="width: ${wStt}%;" />
+        <col style="width: ${wName}%;" />
+        ${colWidthsPct.map((w) => `<col style="width: ${w}%;" />`).join('')}
+        <col style="width: ${wTotal}%;" />
+        <col style="width: ${wBank}%;" />
+        <col style="width: ${wNote}%;" />
+      </colgroup>
+    `;
 
     const theadCols = activeCols
       .map((c) => {
         const disp = getColDisplay(c);
+        const rawTitle = (c.ten_khoan_chi || '').trim();
+        const printTitle = COLUMN_DISPLAY_MAP[c.ma_khoan_chi]
+          ? disp.title
+          : (rawTitle.length > 38 ? rawTitle.slice(0, 36).trim() + '…' : rawTitle);
+
         let bg = '#1e40af';
-        let border = '#1d4ed8';
+        let border = '#1e3a8a';
 
         if (disp.type === 'green') {
-          bg = '#16a34a';
-          border = '#15803d';
+          bg = '#15803d';
+          border = '#166534';
         } else if (disp.type === 'days') {
-          bg = '#0284c7';
-          border = '#0369a1';
+          bg = '#0369a1';
+          border = '#075985';
         } else if (disp.type === 'nguon') {
-          bg = '#6366f1';
-          border = '#4f46e5';
+          bg = '#4338ca';
+          border = '#3730a3';
         }
 
         const thBg = isPrintMode ? '#ffffff' : bg;
@@ -1023,15 +1088,15 @@ export default function TongHopChiTra() {
         const subColor = isPrintMode ? '#000000' : '#ffffff';
 
         return `
-          <th style="padding: 3.5px 2px; font-size: 7.5pt; border: 1px solid ${thBorder}; text-align: center; background: ${thBg} !important; color: ${thColor} !important; font-weight: bold; vertical-align: middle; -webkit-print-color-adjust: exact; print-color-adjust: exact;">
-            <div style="font-size: 7.8pt; line-height: 1.15; font-weight: bold;">${disp.title}</div>
-            <div style="font-size: 6.8pt; font-weight: normal; opacity: ${isPrintMode ? '1' : '0.92'}; color: ${subColor}; margin-top: 1px;">(${disp.sub})</div>
+          <th style="padding: 4px 2.5px; font-size: ${thTitleFontPt}; border: 1px solid ${thBorder}; text-align: center; background: ${thBg} !important; color: ${thColor} !important; font-weight: bold; vertical-align: middle; word-wrap: break-word; overflow-wrap: break-word; -webkit-print-color-adjust: exact; print-color-adjust: exact;">
+            <div style="font-size: ${thTitleFontPt}; line-height: 1.18; font-weight: bold;">${printTitle}</div>
+            <div style="font-size: ${thSubFontPt}; font-weight: normal; opacity: ${isPrintMode ? '1' : '0.92'}; color: ${subColor}; margin-top: 1.5px;">(${disp.sub})</div>
           </th>
         `;
       })
       .join('');
 
-    const displayRows = customRows || filteredRecipients;
+    const gridBorderColor = isPrintMode ? '#000000' : '#94a3b8';
 
     const tbodyRows = displayRows
       .map((r, idx) => {
@@ -1044,28 +1109,27 @@ export default function TongHopChiTra() {
             const isCellSelected = ct?.duoc_chon !== false;
             const v = isCellSelected ? (parseFloat(ct?.thanh_tien) || 0) : 0;
             const cellColor = isPrintMode ? '#000000' : (v > 0 ? '#0f172a' : '#94a3b8');
-            const cellBorder = isPrintMode ? '#000000' : '#cbd5e1';
-            return `<td style="padding: 2.2px 3px; font-size: 7.8pt; border: 1px solid ${cellBorder}; text-align: ${v > 0 ? 'right' : 'center'}; white-space: nowrap; color: ${cellColor}; font-weight: ${v > 0 ? '500' : 'normal'}; background: #ffffff !important;">${formatTien(v)}</td>`;
+            return `<td style="padding: ${cellPadY} ${cellPadX}; font-size: ${dataFontPt}; border: 1px solid ${gridBorderColor}; text-align: ${v > 0 ? 'right' : 'center'}; white-space: nowrap; font-variant-numeric: tabular-nums; color: ${cellColor}; font-weight: ${v > 0 ? '500' : 'normal'}; background: transparent !important;">${formatTien(v)}</td>`;
           })
           .join('');
 
         const rowBg = isPrintMode ? '#ffffff' : (idx % 2 === 1 ? '#f8fafc' : '#ffffff');
-        const borderColor = isPrintMode ? '#000000' : '#cbd5e1';
         const sttColor = isPrintMode ? '#000000' : '#334155';
         const nameColor = isPrintMode ? '#000000' : '#0f172a';
         const totalBg = isPrintMode ? '#ffffff' : '#ecfdf5';
         const totalColor = isPrintMode ? '#000000' : '#047857';
-        const tkColor = isPrintMode ? '#000000' : '#0284c7';
-        const gcColor = isPrintMode ? '#000000' : '#475569';
+        const tkColor = isPrintMode ? '#000000' : '#0369a1';
+        const gcColor = isPrintMode ? '#000000' : '#334155';
+        const cleanGc = (r.ghi_chu && r.ghi_chu !== '-' && r.ghi_chu !== '—') ? r.ghi_chu : '';
 
         return `
           <tr style="background-color: ${rowBg} !important; -webkit-print-color-adjust: exact; print-color-adjust: exact;">
-            <td style="padding: 2.2px 2px; font-size: 7.8pt; border: 1px solid ${borderColor}; text-align: center; color: ${sttColor}; font-weight: 500;">${r.stt || idx + 1}</td>
-            <td style="padding: 2.2px 5px; font-size: 8pt; border: 1px solid ${borderColor}; text-align: left; font-weight: 600; color: ${nameColor}; white-space: nowrap;">${r.ho_ten}</td>
+            <td style="padding: ${cellPadY} 2px; font-size: ${dataFontPt}; border: 1px solid ${gridBorderColor}; text-align: center; color: ${sttColor}; font-weight: 500;">${r.stt || idx + 1}</td>
+            <td style="padding: ${cellPadY} 5px; font-size: ${dataFontPt}; border: 1px solid ${gridBorderColor}; text-align: left; font-weight: 600; color: ${nameColor}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${r.ho_ten}</td>
             ${colTds}
-            <td style="padding: 2.2px 4px; font-size: 8pt; border: 1px solid ${borderColor}; text-align: right; font-weight: bold; background: ${totalBg} !important; color: ${totalColor}; white-space: nowrap; -webkit-print-color-adjust: exact; print-color-adjust: exact;">${formatTien(r.tong_tien)}</td>
-            <td style="padding: 2.2px 3px; font-size: 7.5pt; border: 1px solid ${borderColor}; text-align: center; font-family: Consolas, monospace; color: ${tkColor}; font-weight: 600;">${(r.so_tai_khoan && r.so_tai_khoan !== '-') ? r.so_tai_khoan : ''}</td>
-            <td style="padding: 2.2px 3px; font-size: 7.5pt; border: 1px solid ${borderColor}; text-align: center; color: ${gcColor};">${(r.ghi_chu && r.ghi_chu !== '-') ? r.ghi_chu : ''}</td>
+            <td style="padding: ${cellPadY} ${cellPadX}; font-size: ${dataFontPt}; border: 1px solid ${gridBorderColor}; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; background: ${totalBg} !important; color: ${totalColor}; white-space: nowrap; -webkit-print-color-adjust: exact; print-color-adjust: exact;">${formatTien(r.tong_tien)}</td>
+            <td style="padding: ${cellPadY} 3px; font-size: 7.5pt; border: 1px solid ${gridBorderColor}; text-align: center; font-family: Consolas, 'Courier New', monospace; color: ${tkColor}; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${(r.so_tai_khoan && r.so_tai_khoan !== '-' && r.so_tai_khoan !== '—') ? r.so_tai_khoan : ''}</td>
+            <td style="padding: ${cellPadY} 3px; font-size: 7.4pt; border: 1px solid ${gridBorderColor}; text-align: ${cleanGc.length > 14 ? 'left' : 'center'}; color: ${gcColor}; word-wrap: break-word; overflow-wrap: break-word;">${cleanGc}</td>
           </tr>
         `;
       })
@@ -1074,9 +1138,8 @@ export default function TongHopChiTra() {
     const colFooterTds = activeCols
       .map((c) => {
         const sum = columnSums.sums[c.ma_khoan_chi] || 0;
-        const cellBorder = isPrintMode ? '#000000' : '#cbd5e1';
         const cellColor = isPrintMode ? '#000000' : '#0f172a';
-        return `<td style="padding: 3.5px 3px; font-size: 8pt; border: 1px solid ${cellBorder}; text-align: right; font-weight: bold; color: ${cellColor}; white-space: nowrap; background: #ffffff !important;">${formatTien(sum)}</td>`;
+        return `<td style="padding: 4px ${cellPadX}; font-size: ${dataFontPt}; border: 1px solid ${gridBorderColor}; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; color: ${cellColor}; white-space: nowrap; background: ${isPrintMode ? '#ffffff' : '#fef9c3'} !important;">${formatTien(sum)}</td>`;
       })
       .join('');
 
@@ -1094,14 +1157,14 @@ export default function TongHopChiTra() {
           * { box-sizing: border-box; }
           body { font-family: 'Times New Roman', Times, serif; font-size: 8.5pt; color: #000; margin: 0; padding: 0; background: #ffffff; width: 100%; }
           .thct-print-wrapper { width: 100%; font-family: 'Times New Roman', Times, serif; font-size: 8.5pt; color: #000000; background: #ffffff; }
-          table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+          table { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 5px; }
           th, td { vertical-align: middle; }
-          .hdr-title { text-align: center; font-size: 12.5pt; font-weight: bold; text-transform: uppercase; margin-top: 2px; margin-bottom: 2px; color: ${isPrintMode ? '#000000' : '#b91c1c'}; letter-spacing: 0.3px; }
-          .hdr-sub { text-align: center; font-style: italic; font-size: 8.5pt; margin-bottom: 4px; color: ${isPrintMode ? '#000000' : '#1e40af'}; }
-          .sig-row { display: flex; justify-content: space-between; margin-top: 10px; page-break-inside: avoid; break-inside: avoid; }
-          .sig-col { text-align: center; font-size: 8.5pt; }
-          .sig-space { height: 46px; }
-          .sig-name { font-weight: bold; font-size: 9pt; color: #000000; }
+          .hdr-title { text-align: center; font-size: 13pt; font-weight: bold; text-transform: uppercase; margin-top: 4px; margin-bottom: 2px; color: ${isPrintMode ? '#000000' : '#991b1b'}; letter-spacing: 0.3px; }
+          .hdr-sub { text-align: center; font-style: italic; font-size: 8.8pt; margin-bottom: 5px; color: ${isPrintMode ? '#000000' : '#1e3a8a'}; }
+          .sig-row { display: flex; justify-content: space-between; align-items: flex-start; margin-top: 8px; page-break-inside: avoid; break-inside: avoid; }
+          .sig-col { text-align: center; font-size: 8.8pt; }
+          .sig-space { height: ${sigSpacePx}px; }
+          .sig-name { font-weight: bold; font-size: 9.2pt; color: #000000; }
           @media print {
             body, .thct-print-wrapper {
               background: #ffffff !important;
@@ -1129,14 +1192,16 @@ export default function TongHopChiTra() {
           ${
             isFirstPage
               ? `
-            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 2px;">
-              <div style="text-align: center; width: 45%;">
-                <div style="font-size: 8pt; font-weight: 600; text-transform: uppercase; color: ${isPrintMode ? '#000000' : '#334155'};">${schoolInfoKt.soGD}</div>
-                <div style="font-size: 9pt; font-weight: bold; text-transform: uppercase; text-decoration: underline; color: #000000;">${schoolInfoKt.tenTruongUpper}</div>
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 3px;">
+              <div style="text-align: center; width: 44%;">
+                <div style="font-size: 8.3pt; font-weight: 600; text-transform: uppercase; color: ${isPrintMode ? '#000000' : '#334155'};">${schoolInfoKt.soGD}</div>
+                <div style="font-size: 9pt; font-weight: bold; text-transform: uppercase; color: #000000; margin-top: 1px;">${schoolInfoKt.tenTruongUpper}</div>
+                <div style="width: 36%; height: 1px; background: #000000; margin: 2px auto 0;"></div>
               </div>
               <div style="text-align: center; width: 50%;">
-                <div style="font-size: 8pt; font-weight: bold; text-transform: uppercase; color: #000000;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
-                <div style="font-size: 8pt; font-weight: 600; text-decoration: underline; color: ${isPrintMode ? '#000000' : '#334155'};">Độc lập - Tự do - Hạnh phúc</div>
+                <div style="font-size: 8.5pt; font-weight: bold; text-transform: uppercase; color: #000000;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+                <div style="font-size: 8.8pt; font-weight: bold; color: #000000; margin-top: 1px;">Độc lập - Tự do - Hạnh phúc</div>
+                <div style="width: 38%; height: 1px; background: #000000; margin: 2px auto 0;"></div>
               </div>
             </div>
 
@@ -1156,14 +1221,15 @@ export default function TongHopChiTra() {
           }
 
           <table>
+            ${colGroupHtml}
             <thead>
               <tr>
-                <th style="padding: 3.5px 2px; font-size: 7.5pt; width: 28px; background: ${isPrintMode ? '#ffffff' : '#1e3a8a'} !important; color: ${isPrintMode ? '#000000' : '#ffffff'} !important; text-align: center; font-weight: bold; border: 1px solid ${isPrintMode ? '#000000' : '#172554'}; -webkit-print-color-adjust: exact; print-color-adjust: exact;">STT</th>
-                <th style="padding: 3.5px 4px; font-size: 7.8pt; min-width: 120px; background: ${isPrintMode ? '#ffffff' : '#1e3a8a'} !important; color: ${isPrintMode ? '#000000' : '#ffffff'} !important; text-align: center; font-weight: bold; border: 1px solid ${isPrintMode ? '#000000' : '#172554'}; -webkit-print-color-adjust: exact; print-color-adjust: exact;">HỌ VÀ TÊN</th>
+                <th style="padding: 4px 2px; font-size: ${thTitleFontPt}; background: ${isPrintMode ? '#ffffff' : '#1e3a8a'} !important; color: ${isPrintMode ? '#000000' : '#ffffff'} !important; text-align: center; font-weight: bold; border: 1px solid ${isPrintMode ? '#000000' : '#172554'}; -webkit-print-color-adjust: exact; print-color-adjust: exact;">STT</th>
+                <th style="padding: 4px 5px; font-size: ${thTitleFontPt}; background: ${isPrintMode ? '#ffffff' : '#1e3a8a'} !important; color: ${isPrintMode ? '#000000' : '#ffffff'} !important; text-align: center; font-weight: bold; border: 1px solid ${isPrintMode ? '#000000' : '#172554'}; -webkit-print-color-adjust: exact; print-color-adjust: exact;">HỌ VÀ TÊN</th>
                 ${theadCols}
-                <th style="padding: 3.5px 4px; font-size: 8pt; width: 84px; background: ${isPrintMode ? '#ffffff' : '#fde047'} !important; color: ${isPrintMode ? '#000000' : '#0f172a'} !important; text-align: center; font-weight: 800; border: 1px solid ${isPrintMode ? '#000000' : '#eab308'}; -webkit-print-color-adjust: exact; print-color-adjust: exact;">TỔNG CỘNG</th>
-                <th style="padding: 3.5px 3px; font-size: 7.5pt; width: 85px; background: ${isPrintMode ? '#ffffff' : '#0284c7'} !important; color: ${isPrintMode ? '#000000' : '#ffffff'} !important; text-align: center; font-weight: bold; border: 1px solid ${isPrintMode ? '#000000' : '#0369a1'}; -webkit-print-color-adjust: exact; print-color-adjust: exact;">SỐ TÀI KHOẢN</th>
-                <th style="padding: 3.5px 3px; font-size: 7.5pt; width: 68px; background: ${isPrintMode ? '#ffffff' : '#475569'} !important; color: ${isPrintMode ? '#000000' : '#ffffff'} !important; text-align: center; font-weight: bold; border: 1px solid ${isPrintMode ? '#000000' : '#334155'}; -webkit-print-color-adjust: exact; print-color-adjust: exact;">GHI CHÚ</th>
+                <th style="padding: 4px 3px; font-size: ${thTitleFontPt}; background: ${isPrintMode ? '#ffffff' : '#fde047'} !important; color: #000000 !important; text-align: center; font-weight: 800; border: 1px solid ${isPrintMode ? '#000000' : '#ca8a04'}; -webkit-print-color-adjust: exact; print-color-adjust: exact;">TỔNG CỘNG</th>
+                <th style="padding: 4px 3px; font-size: ${thTitleFontPt}; background: ${isPrintMode ? '#ffffff' : '#0369a1'} !important; color: ${isPrintMode ? '#000000' : '#ffffff'} !important; text-align: center; font-weight: bold; border: 1px solid ${isPrintMode ? '#000000' : '#075985'}; -webkit-print-color-adjust: exact; print-color-adjust: exact;">SỐ TÀI KHOẢN</th>
+                <th style="padding: 4px 3px; font-size: ${thTitleFontPt}; background: ${isPrintMode ? '#ffffff' : '#475569'} !important; color: ${isPrintMode ? '#000000' : '#ffffff'} !important; text-align: center; font-weight: bold; border: 1px solid ${isPrintMode ? '#000000' : '#334155'}; -webkit-print-color-adjust: exact; print-color-adjust: exact;">GHI CHÚ</th>
               </tr>
             </thead>
             <tbody>
@@ -1172,10 +1238,10 @@ export default function TongHopChiTra() {
                 isLastPage
                   ? `
               <tr style="background: ${isPrintMode ? '#ffffff' : '#fef08a'} !important; font-weight: bold; -webkit-print-color-adjust: exact; print-color-adjust: exact;">
-                <td colspan="2" style="padding: 3.5px 4px; font-size: 8.5pt; text-align: center; font-weight: bold; color: #000000; border: 1px solid ${isPrintMode ? '#000000' : '#cbd5e1'}; background: ${isPrintMode ? '#ffffff' : '#fef08a'} !important;">TỔNG CỘNG</td>
+                <td colspan="2" style="padding: 4px 4px; font-size: ${dataFontPt}; text-align: center; font-weight: bold; color: #000000; border: 1px solid ${gridBorderColor}; background: ${isPrintMode ? '#ffffff' : '#fef08a'} !important;">TỔNG CỘNG</td>
                 ${colFooterTds}
-                <td style="padding: 3.5px 4px; font-size: 8.5pt; text-align: right; font-weight: 800; color: ${isPrintMode ? '#000000' : '#dc2626'}; background: ${isPrintMode ? '#ffffff' : '#fde047'} !important; white-space: nowrap; border: 1px solid ${isPrintMode ? '#000000' : '#cbd5e1'}; -webkit-print-color-adjust: exact; print-color-adjust: exact;">${formatTien(columnSums.grandTotal) || '0'}</td>
-                <td colspan="2" style="background: ${isPrintMode ? '#ffffff' : '#fef08a'} !important; border: 1px solid ${isPrintMode ? '#000000' : '#cbd5e1'}; -webkit-print-color-adjust: exact; print-color-adjust: exact;"></td>
+                <td style="padding: 4px ${cellPadX}; font-size: ${dataFontPt}; text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; color: ${isPrintMode ? '#000000' : '#b91c1c'}; background: ${isPrintMode ? '#ffffff' : '#fde047'} !important; white-space: nowrap; border: 1px solid ${gridBorderColor}; -webkit-print-color-adjust: exact; print-color-adjust: exact;">${formatTien(columnSums.grandTotal) || '0'}</td>
+                <td colspan="2" style="background: ${isPrintMode ? '#ffffff' : '#fef08a'} !important; border: 1px solid ${gridBorderColor}; -webkit-print-color-adjust: exact; print-color-adjust: exact;"></td>
               </tr>
               `
                   : ''
@@ -1253,13 +1319,13 @@ export default function TongHopChiTra() {
     try {
       const displayRows = filteredRecipients;
 
+      const renderWidthPx = 1180;
       container = document.createElement('div');
       container.style.position = 'fixed';
       container.style.left = '0';
       container.style.top = '0';
-      container.style.width = '1122px';
-      container.style.minHeight = '794px';
-      container.style.padding = '5mm 6mm';
+      container.style.width = `${renderWidthPx}px`;
+      container.style.padding = '16px 20px';
       container.style.background = '#ffffff';
       container.style.zIndex = '-9999';
       container.style.boxSizing = 'border-box';
@@ -1273,33 +1339,41 @@ export default function TongHopChiTra() {
         compress: true,
       });
 
-      // Nếu số lượng nhân sự <= 30 (như 29 nhân sự hiện tại), xuất trọn vẹn trên 1 trang duy nhất
-      if (displayRows.length <= 30) {
+      const addCanvasFittedToA4 = (canvas) => {
+        const imgData = canvas.toDataURL('image/jpeg', 0.98);
+        const pageW = 297;
+        const pageH = 210;
+        let targetW = pageW;
+        let targetH = (canvas.height * pageW) / canvas.width;
+        if (targetH > pageH) {
+          targetH = pageH;
+          targetW = (canvas.width * pageH) / canvas.height;
+        }
+        const xOffset = (pageW - targetW) / 2;
+        pdf.addImage(imgData, 'JPEG', xOffset, 0, targetW, targetH, undefined, 'FAST');
+      };
+
+      // Nếu số lượng nhân sự <= 32, xuất trọn vẹn vừa khít trên 1 trang A4 Ngang duy nhất
+      if (displayRows.length <= 32) {
         container.innerHTML = generateTongHopPrintHtml(displayRows, true, true, 1, 1);
         await new Promise((r) => setTimeout(r, 120));
+        const actualW = Math.max(renderWidthPx, container.scrollWidth);
+        if (actualW !== renderWidthPx) container.style.width = `${actualW}px`;
 
         const canvas = await html2canvas(container, {
-          scale: 2,
+          scale: 2.2,
           useCORS: true,
           logging: false,
           backgroundColor: '#ffffff',
-          windowWidth: 1122,
+          width: actualW,
+          windowWidth: actualW,
         });
 
-        const imgData = canvas.toDataURL('image/jpeg', 0.98);
-        const renderedHeightMm = (canvas.height * 297) / canvas.width;
-        if (renderedHeightMm > 210) {
-          const finalHeight = 210;
-          const finalWidth = (210 * canvas.width) / canvas.height;
-          const xOffset = (297 - finalWidth) / 2;
-          pdf.addImage(imgData, 'JPEG', xOffset, 0, finalWidth, finalHeight, undefined, 'FAST');
-        } else {
-          pdf.addImage(imgData, 'JPEG', 0, 0, 297, renderedHeightMm, undefined, 'FAST');
-        }
+        addCanvasFittedToA4(canvas);
       } else {
-        // Nếu số lượng nhân sự > 30 (chia thành nhiều trang chuẩn chỉnh từng trang, không cắt đôi dòng)
-        const ROWS_PAGE_1 = 24;
-        const ROWS_PER_SUB_PAGE = 26;
+        // Nếu số lượng nhân sự > 32: chia trang cân đối, không cắt đôi dòng
+        const ROWS_PAGE_1 = 25;
+        const ROWS_PER_SUB_PAGE = 27;
         const pages = [];
 
         pages.push(displayRows.slice(0, ROWS_PAGE_1));
@@ -1314,6 +1388,7 @@ export default function TongHopChiTra() {
           const isLastPage = pIdx === pages.length - 1;
           const pageRows = pages[pIdx];
 
+          container.style.width = `${renderWidthPx}px`;
           container.innerHTML = generateTongHopPrintHtml(
             pageRows,
             isFirstPage,
@@ -1322,29 +1397,22 @@ export default function TongHopChiTra() {
             pages.length
           );
           await new Promise((r) => setTimeout(r, 100));
+          const actualW = Math.max(renderWidthPx, container.scrollWidth);
+          if (actualW !== renderWidthPx) container.style.width = `${actualW}px`;
 
           const canvas = await html2canvas(container, {
-            scale: 2,
+            scale: 2.2,
             useCORS: true,
             logging: false,
             backgroundColor: '#ffffff',
-            windowWidth: 1122,
+            width: actualW,
+            windowWidth: actualW,
           });
 
-          const imgData = canvas.toDataURL('image/jpeg', 0.98);
           if (pIdx > 0) {
             pdf.addPage('a4', 'landscape');
           }
-
-          const renderedHeightMm = (canvas.height * 297) / canvas.width;
-          if (renderedHeightMm > 210) {
-            const finalHeight = 210;
-            const finalWidth = (210 * canvas.width) / canvas.height;
-            const xOffset = (297 - finalWidth) / 2;
-            pdf.addImage(imgData, 'JPEG', xOffset, 0, finalWidth, finalHeight, undefined, 'FAST');
-          } else {
-            pdf.addImage(imgData, 'JPEG', 0, 0, 297, renderedHeightMm, undefined, 'FAST');
-          }
+          addCanvasFittedToA4(canvas);
         }
       }
 
@@ -1575,6 +1643,10 @@ export default function TongHopChiTra() {
       </td>
     );
   };
+
+  if (!isSuperAdminOrAccountant) {
+    return <Navigate to="/" replace />;
+  }
 
   return (
     <div className="thct-container">

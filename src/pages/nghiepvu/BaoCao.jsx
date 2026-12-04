@@ -61,8 +61,10 @@ const DEFAULT_DOT_THANH_TOAN_CONFIG = [
 
 export default function BaoCao() {
     const { user, systemStatus } = useAuth();
+    const isSuperAdmin = Boolean(user && (user.is_superuser === true || user.role === 'super_admin'));
     const canExportHS = user?.is_admin || user?.is_superuser || user?.is_ke_toan || user?.is_hoc_vu;
-    const canExportGV = user?.is_admin || user?.is_superuser || user?.is_ke_toan;
+    const canExportGV = Boolean(isSuperAdmin || user?.is_ke_toan || user?.role === 'ke_toan');
+    const canAccessTaiChinh = Boolean(user?.is_admin || user?.is_superuser || user?.is_ke_toan);
     const [activeTab, setActiveTab] = useState('panel-hs');
     const [dotThanhToanConfig, setDotThanhToanConfig] = useState(DEFAULT_DOT_THANH_TOAN_CONFIG);
 
@@ -3807,7 +3809,7 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                     <i className="fas fa-chalkboard-teacher"></i> Thống kê Trực Giáo viên
                 </button>
                 )}
-                {canExportGV && (
+                {canAccessTaiChinh && (
                 <button className={`bc-main-tab${activeTab === 'panel-taichinh' ? ' active' : ''}`} onClick={() => { setActiveTab('panel-taichinh'); if (tcData.length === 0) fetchTaiChinh(tcDotSelected, tcLopSelected); }}>
                     <i className="fas fa-file-invoice-dollar"></i> Sổ Thu Tiền &amp; Khóa Kỳ
                 </button>
@@ -4209,7 +4211,7 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                                             <i className="fas fa-lock"></i> Chốt kỳ này
                                         </button>
                                     ) : (
-                                        canExportGV && selectedKy?.id && (
+                                        isSuperAdmin && selectedKy?.id && (
                                             <button
                                                 type="button"
                                                 className="btn btn-sm"
@@ -4871,7 +4873,7 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
             )}
 
             {/* PANEL TÀI CHÍNH / SỔ THU TIỀN */}
-            {canExportGV && activeTab === 'panel-taichinh' && (
+            {canAccessTaiChinh && activeTab === 'panel-taichinh' && (
                 <div className="bc-main-panel active">
                     {/* Header bar */}
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
@@ -6492,7 +6494,7 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                     </div>
                 </div>
             )}
-            {showTongHopModal && (
+            {canExportGV && showTongHopModal && (
                 <BaoCaoTongHopBanTruModal
                     isOpen={showTongHopModal}
                     onClose={() => setShowTongHopModal(false)}
