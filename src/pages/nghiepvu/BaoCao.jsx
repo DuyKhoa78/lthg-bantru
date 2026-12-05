@@ -7,6 +7,14 @@ import api from '../../services/api';
 import { formatLopList, getSortNames, sortStudentsForRoom, splitStudentsByTeachers } from '../../utils/stringUtils';
 import { resolveSchoolInfo } from '../../utils/schoolInfo';
 import { computeGsBanTruFromDates, DEFAULT_DON_GIA_GS_BAN_TRU } from '../../utils/gsBanTru';
+import {
+    buildYTeFallbackData,
+    buildYTeExcelWorksheet,
+    buildYTePdfTableMarkup,
+    exportYTeExcel,
+    exportYTePDF,
+    DEFAULT_DON_GIA_Y_TE,
+} from '../../utils/yTeExport';
 import '../../styles/admin.css';
 import './BaoCao.css';
 import BaoCaoTongHopBanTruModal from '../../components/BaoCaoTongHopBanTruModal';
@@ -64,27 +72,8 @@ export default function BaoCao() {
     const isSuperAdmin = Boolean(user && (user.is_superuser === true || user.role === 'super_admin'));
     const canExportHS = user?.is_admin || user?.is_superuser || user?.is_ke_toan || user?.is_hoc_vu;
     const canExportGV = Boolean(isSuperAdmin || user?.is_ke_toan || user?.role === 'ke_toan');
-    const canAccessTaiChinh = Boolean(user?.is_admin || user?.is_superuser || user?.is_ke_toan);
     const [activeTab, setActiveTab] = useState('panel-hs');
     const [dotThanhToanConfig, setDotThanhToanConfig] = useState(DEFAULT_DOT_THANH_TOAN_CONFIG);
-
-    // Tab Tài chính / Sổ thu tiền bán trú
-    const [tcDotSelected, setTcDotSelected] = useState(1);
-    const [tcLopSelected, setTcLopSelected] = useState('');
-    const [tcData, setTcData] = useState([]);
-    const [tcSummary, setTcSummary] = useState(null);
-    const [tcIsKhoa, setTcIsKhoa] = useState(false);
-    const [tcChuaChotError, setTcChuaChotError] = useState(null);
-    const [tcLoading, setTcLoading] = useState(false);
-    const [tcSearch, setTcSearch] = useState('');
-    const [showThuTienModal, setShowThuTienModal] = useState(false);
-    const [showMienGiamModal, setShowMienGiamModal] = useState(false);
-    const [selectedHsForTc, setSelectedHsForTc] = useState(null);
-    const [tcAmountInput, setTcAmountInput] = useState('');
-    const [tcMethodInput, setTcMethodInput] = useState('tien_mat');
-    const [tcNoteInput, setTcNoteInput] = useState('');
-    const [tcMienGiamInput, setTcMienGiamInput] = useState('');
-    const [tcLyDoMienGiamInput, setTcLyDoMienGiamInput] = useState('');
 
     const today = (() => {
         const d = new Date();
@@ -92,6 +81,7 @@ export default function BaoCao() {
     })();
 
     // Tab Học Sinh
+    const [maxReportDate, setMaxReportDate] = useState(today);
     const [monthHS, setMonthHS] = useState(today.slice(0, 7));
     const [tuNgayHS, setTuNgayHS] = useState(`${today.slice(0, 7)}-01`);
     const [denNgayHS, setDenNgayHS] = useState(today);
@@ -113,6 +103,7 @@ export default function BaoCao() {
     const [tuNgayGV, setTuNgayGV] = useState(initialDot.start);
     const [denNgayGV, setDenNgayGV] = useState(today < initialDot.end ? today : initialDot.end);
     const [gvData, setGvData] = useState([]);
+    const [kyYTeData, setKyYTeData] = useState(null);
     const [giaAn, setGiaAn] = useState(0);
     const [giaNgu, setGiaNgu] = useState(0);
     const [quanLyName, setQuanLyName] = useState('');
@@ -134,11 +125,11 @@ export default function BaoCao() {
     const [tkDenNgay, setTkDenNgay] = useState('2026-09-30');
     const [thongKeData, setThongKeData] = useState(null);
     const [loadingThongKe, setLoadingThongKe] = useState(false);
-    const [exportingTkPdf, setExportingTkPdf] = useState(false);
     const [showTongHopModal, setShowTongHopModal] = useState(false);
 
     // Thống kê Trực Giám sát Bán trú (Vũ Quốc Phong: Thứ 2, 3 | Huỳnh Đức Vịnh: Thứ 4, 5 × 250.000đ)
     const donGiaGsBanTru = parseInt(systemStatus?.phu_cap_gs_ban_tru, 10) || DEFAULT_DON_GIA_GS_BAN_TRU;
+    const donGiaYTe = parseInt(systemStatus?.phu_cap_y_te, 10) || DEFAULT_DON_GIA_Y_TE;
     const gsBanTruKySummary = useMemo(() => {
         const dates = new Set();
         (gvData || []).forEach(g => (g.ngay_an || []).forEach(d => dates.add(d)));
@@ -223,7 +214,7 @@ export default function BaoCao() {
     const [suatAnTenTruong, setSuatAnTenTruong] = useState(() => resolveSchoolInfo(systemStatus).tenTruongUpper);
     const [suatAnBoPhan, setSuatAnBoPhan] = useState('BỘ PHẬN BÁN TRÚ');
 
-    // Lấy tiền ăn từ Thiết lập hệ thống để đồng bộ tự động
+    // Lấy tiền ăn từ Thiết lập hệ thống & ngày tối đa cho phép xuất báo cáo
     useEffect(() => {
         api.get('/api/cauhinh/')
             .then(res => {
@@ -232,7 +223,38 @@ export default function BaoCao() {
                 }
             })
             .catch(() => {});
+
+        api.get('/api/baocao/kiem-tra-xuat/')
+            .then(res => {
+                const maxD = res.data?.max_allowed_date;
+                if (maxD) {
+                    setMaxReportDate(maxD);
+                    setDenNgayHS(prev => (prev > maxD ? maxD : prev));
+                    setDenNgayGV(prev => (prev > maxD ? maxD : prev));
+                    setTkDenNgay(prev => (prev > maxD ? maxD : prev));
+                }
+            })
+            .catch(() => {});
     }, []);
+
+    const verifyExportRange = async (tu, den, loaiTruc = null) => {
+        if (!tu || !den || tu > den) {
+            alert('Khoảng ngày xuất báo cáo không hợp lệ (Từ ngày phải nhỏ hơn hoặc bằng Đến ngày)!');
+            return false;
+        }
+        try {
+            const qLoai = (loaiTruc === 0 || loaiTruc === 1) ? `&loai_truc=${loaiTruc}` : '';
+            const res = await api.get(`/api/baocao/kiem-tra-xuat/?tu_ngay=${tu}&den_ngay=${den}${qLoai}`);
+            if (!res.data?.ok) {
+                alert(res.data?.error || 'Khoảng ngày báo cáo chưa đủ điều kiện xuất!');
+                return false;
+            }
+            return true;
+        } catch (err) {
+            alert(err.response?.data?.error || 'Không thể kiểm tra điều kiện xuất báo cáo!');
+            return false;
+        }
+    };
 
     // Lấy cấu hình các Đợt thanh toán từ CSDL
     useEffect(() => {
@@ -246,7 +268,6 @@ export default function BaoCao() {
                         start: d.tu_ngay,
                         end: d.den_ngay,
                         weeks: d.ghi_chu || `Đợt ${d.dot}`,
-                        is_khoa: Boolean(d.is_khoa),
                         id: d.id
                     }));
                     setDotThanhToanConfig(mapped);
@@ -255,133 +276,6 @@ export default function BaoCao() {
             .catch(() => {});
         return () => { isMounted = false; };
     }, []);
-
-    // ── Xử lý Sổ Thu Tiền & Khóa Kỳ Kế Toán ──
-    const fetchTaiChinh = async (dotVal, lopVal) => {
-        setTcLoading(true);
-        try {
-            const dot = dotVal !== undefined ? dotVal : tcDotSelected;
-            const lop = lopVal !== undefined ? lopVal : tcLopSelected;
-            let url = `/api/taichinh/so-thu-tien/?dot=${dot}`;
-            if (lop) url += `&lop=${encodeURIComponent(lop)}`;
-            const res = await api.get(url);
-            if (res.data?.ok) {
-                setTcData(res.data.data || []);
-                setTcSummary(res.data.summary || null);
-                setTcIsKhoa(Boolean(res.data.is_khoa));
-                setTcChuaChotError(res.data.chua_chot_error || null);
-            }
-        } catch (err) {
-            console.error('Lỗi tải sổ thu tiền:', err);
-        } finally {
-            setTcLoading(false);
-        }
-    };
-
-    const handleTcDotChange = (dotVal) => {
-        setTcDotSelected(dotVal);
-        fetchTaiChinh(dotVal, tcLopSelected);
-    };
-
-    const handleTcLopChange = (lopVal) => {
-        setTcLopSelected(lopVal);
-        fetchTaiChinh(tcDotSelected, lopVal);
-    };
-
-    const toggleKhoaDot = async () => {
-        const activeDot = dotThanhToanConfig.find(d => String(d.dot) === String(tcDotSelected));
-        if (!activeDot?.id) return;
-        const willLock = !activeDot.is_khoa;
-        const confirmMsg = willLock
-            ? `Thầy/Cô có chắc chắn muốn KHÓA SỔ ${activeDot.label}?\nSau khi khóa, toàn bộ điểm danh và biên lai trong đợt này sẽ bị cố định.`
-            : `Thầy/Cô có chắc chắn muốn MỞ KHÓA SỔ ${activeDot.label}?\nSau khi mở khóa, người dùng được phân quyền có thể tiếp tục chỉnh sửa.`;
-        if (!window.confirm(confirmMsg)) return;
-
-        try {
-            const res = await api.post(`/api/cauhinh/dot-thanh-toan/${activeDot.id}/khoa`, { is_khoa: willLock });
-            if (res.data?.ok) {
-                setDotThanhToanConfig(prev => prev.map(d => d.id === activeDot.id ? { ...d, is_khoa: willLock } : d));
-                setTcIsKhoa(willLock);
-                alert(res.data.message);
-            }
-        } catch (err) {
-            alert(err.response?.data?.error || 'Lỗi cập nhật trạng thái khóa sổ');
-        }
-    };
-
-    const syncPhaiThu = async () => {
-        if (tcIsKhoa) {
-            alert('Đợt này đã bị khóa sổ kế toán, không thể đồng bộ lại.');
-            return;
-        }
-        if (!window.confirm(`Đồng bộ lại số tiền phải thu từ dữ liệu điểm danh thực tế cho Đợt ${tcDotSelected}?`)) return;
-        setTcLoading(true);
-        try {
-            const res = await api.post('/api/taichinh/dong-bo-phai-thu/', { dot: tcDotSelected });
-            if (res.data?.ok) {
-                alert(res.data.message);
-                fetchTaiChinh(tcDotSelected, tcLopSelected);
-            }
-        } catch (err) {
-            alert(err.response?.data?.error || 'Lỗi đồng bộ tiền phải thu');
-        } finally {
-            setTcLoading(false);
-        }
-    };
-
-    const openThuTienModal = (hs) => {
-        setSelectedHsForTc(hs);
-        setTcAmountInput(hs.con_lai > 0 ? hs.con_lai : hs.so_tien_phai_thu);
-        setTcMethodInput(hs.hinh_thuc_thu || 'tien_mat');
-        setTcNoteInput(hs.ghi_chu || '');
-        setShowThuTienModal(true);
-    };
-
-    const submitThuTien = async () => {
-        if (!selectedHsForTc) return;
-        try {
-            const res = await api.post('/api/taichinh/thu-tien/', {
-                ma_hs_id: selectedHsForTc.ma_hs_id,
-                dot: tcDotSelected,
-                so_tien_da_thu: tcAmountInput,
-                hinh_thuc_thu: tcMethodInput,
-                ghi_chu: tcNoteInput,
-                so_tien_phai_thu: selectedHsForTc.so_tien_phai_thu
-            });
-            if (res.data?.ok) {
-                setShowThuTienModal(false);
-                fetchTaiChinh(tcDotSelected, tcLopSelected);
-            }
-        } catch (err) {
-            alert(err.response?.data?.error || 'Lỗi lưu thu tiền');
-        }
-    };
-
-    const openMienGiamModal = (hs) => {
-        setSelectedHsForTc(hs);
-        setTcMienGiamInput(hs.so_tien_mien_giam || 0);
-        setTcLyDoMienGiamInput(hs.ly_do_mien_giam || '');
-        setShowMienGiamModal(true);
-    };
-
-    const submitMienGiam = async () => {
-        if (!selectedHsForTc) return;
-        try {
-            const res = await api.post('/api/taichinh/mien-giam/', {
-                ma_hs_id: selectedHsForTc.ma_hs_id,
-                dot: tcDotSelected,
-                so_tien_mien_giam: tcMienGiamInput,
-                ly_do_mien_giam: tcLyDoMienGiamInput,
-                so_tien_phai_thu: selectedHsForTc.so_tien_phai_thu
-            });
-            if (res.data?.ok) {
-                setShowMienGiamModal(false);
-                fetchTaiChinh(tcDotSelected, tcLopSelected);
-            }
-        } catch (err) {
-            alert(err.response?.data?.error || 'Lỗi cập nhật miễn giảm');
-        }
-    };
 
     // Lấy dữ liệu Báo cáo HS theo khoảng ngày linh hoạt
     useEffect(() => {
@@ -406,25 +300,27 @@ export default function BaoCao() {
         const cur = new Date();
         const toYMD = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
         if (type === 'hom_nay') {
-            setTuNgayHS(today);
-            setDenNgayHS(today);
+            setTuNgayHS(maxReportDate);
+            setDenNgayHS(maxReportDate);
         } else if (type === 'tuan_nay') {
             const day = cur.getDay();
             const diffToMon = cur.getDate() - (day === 0 ? 6 : day - 1);
             const mon = new Date(new Date().setDate(diffToMon));
             const fri = new Date(mon);
             fri.setDate(mon.getDate() + 4);
+            const friStr = toYMD(fri);
             setTuNgayHS(toYMD(mon));
-            setDenNgayHS(toYMD(fri));
+            setDenNgayHS(friStr > maxReportDate ? maxReportDate : friStr);
         } else if (type === 'thang_nay') {
             const [y, m] = today.slice(0, 7).split('-');
             const lastDay = new Date(parseInt(y), parseInt(m), 0).getDate();
+            const rawEnd = `${today.slice(0, 7)}-${String(lastDay).padStart(2, '0')}`;
             setTuNgayHS(`${today.slice(0, 7)}-01`);
-            setDenNgayHS(`${today.slice(0, 7)}-${String(lastDay).padStart(2, '0')}`);
+            setDenNgayHS(rawEnd > maxReportDate ? maxReportDate : rawEnd);
             setMonthHS(today.slice(0, 7));
         } else if (type === 'khai_giang_den_nay') {
             setTuNgayHS('2026-09-07');
-            setDenNgayHS(today);
+            setDenNgayHS(maxReportDate);
         }
     };
 
@@ -433,8 +329,9 @@ export default function BaoCao() {
         if (monthStr) {
             const [y, m] = monthStr.split('-');
             const lastDay = new Date(parseInt(y), parseInt(m), 0).getDate();
+            const rawEnd = `${monthStr}-${String(lastDay).padStart(2, '0')}`;
             setTuNgayHS(`${monthStr}-01`);
-            setDenNgayHS(`${monthStr}-${String(lastDay).padStart(2, '0')}`);
+            setDenNgayHS(rawEnd > maxReportDate ? maxReportDate : rawEnd);
         }
     };
 
@@ -495,7 +392,13 @@ export default function BaoCao() {
                 const ky = res.data.ky;
                 setSelectedKy(ky);
                 setTuNgayGV(ky.tu_ngay);
-                setDenNgayGV(ky.den_ngay || res.data.effectiveEnd || today);
+                const effEnd = ky.trang_thai === 'da_chot'
+                    ? ky.den_ngay
+                    : (res.data.effective_end || res.data.summary?.effectiveEnd || ky.den_ngay || maxReportDate);
+                setDenNgayGV(effEnd);
+                if (res.data.max_allowed_date) {
+                    setMaxReportDate(res.data.max_allowed_date);
+                }
                 const sortedGv = (res.data.gv_list || res.data.data || []).sort((a, b) => {
                     const nameA = getSortNames(a.ho_ten);
                     const nameB = getSortNames(b.ho_ten);
@@ -506,6 +409,7 @@ export default function BaoCao() {
                     return nameA.middle.localeCompare(nameB.middle, 'vi');
                 });
                 setGvData(sortedGv);
+                setKyYTeData(res.data.yTeData || null);
                 setGiaAn(res.data.don_gia_an || 0);
                 setGiaNgu(res.data.don_gia_ngu || 0);
                 setQuanLyName(res.data.quan_ly_name || '');
@@ -520,10 +424,10 @@ export default function BaoCao() {
 
     // Effect tự động tải danh sách và chi tiết kỳ khi mở tab Giáo viên
     useEffect(() => {
-        if (canExportGV && activeTab === 'panel-gv' && subTabGV === 'ky_truc') {
+        if (canExportGV && activeTab === 'panel-gv') {
             if (kyList.length === 0) {
                 fetchKyList();
-            } else if (selectedKyId) {
+            } else if (subTabGV === 'ky_truc' && selectedKyId) {
                 fetchKyDetail(selectedKyId);
             }
         }
@@ -608,7 +512,7 @@ export default function BaoCao() {
                 const fullResult = {
                     ...res.data,
                     tu_ngay: tu,
-                    den_ngay: den,
+                    den_ngay: res.data.den_ngay || den,
                     data: sortedGv
                 };
                 setThongKeData(fullResult);
@@ -626,6 +530,7 @@ export default function BaoCao() {
 
     // Xuất Excel Bảng Công (Khung nằm ngang) cho Thống kê theo khoảng ngày
     const exportThongKeCongExcel = async () => {
+        if (!(await verifyExportRange(tkTuNgay, tkDenNgay))) return;
         let currentData = thongKeData;
         if (!currentData || currentData.tu_ngay !== tkTuNgay || currentData.den_ngay !== tkDenNgay) {
             currentData = await fetchThongKe(tkTuNgay, tkDenNgay);
@@ -761,11 +666,28 @@ export default function BaoCao() {
         wsGs['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: headerRowGs.length - 1 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: headerRowGs.length - 1 } }];
         XLSX.utils.book_append_sheet(wb, wsGs, 'Công GS Bán Trú');
 
+        const yTeTkEx = currentData?.yTeData || buildYTeFallbackData(activeDaysAn, donGiaYTe);
+        const siTkYTeEx = resolveSchoolInfo(systemStatus, { tu_ngay: startStr, den_ngay: endStr });
+        const wsYTeTk = buildYTeExcelWorksheet({
+            tuNgay: startStr,
+            denNgay: endStr,
+            namHoc,
+            timeLabel,
+            yTeWorkDays: yTeTkEx.yTeWorkDays?.length ? yTeTkEx.yTeWorkDays : activeDaysAn,
+            yTeList: yTeTkEx.yTeList,
+            donGiaYTe: yTeTkEx.don_gia_y_te || donGiaYTe,
+            nguoiLap: user?.fullname?.trim() || user?.username || keToanName || '',
+            chucVuKy: siTkYTeEx.chucVuKy,
+            nguoiKy: siTkYTeEx.isNewPeriod ? siTkYTeEx.nguoiKy : (currentData?.quan_ly_name || quanLyName || siTkYTeEx.nguoiKy),
+        });
+        XLSX.utils.book_append_sheet(wb, wsYTeTk, 'Chấm công YT-TB');
+
         XLSX.writeFile(wb, `bang-cong-gv_${startStr}_den_${endStr}.xlsx`);
     };
 
     // Xuất PDF Bảng Công (Khung nằm ngang A4 Landscape - giống Kỳ chốt tiền trực, tự động co giãn vừa trang)
     const exportThongKeCongPDF = async () => {
+        if (!(await verifyExportRange(tkTuNgay, tkDenNgay))) return;
         let currentData = thongKeData;
         if (!currentData || currentData.tu_ngay !== tkTuNgay || currentData.den_ngay !== tkDenNgay) {
             currentData = await fetchThongKe(tkTuNgay, tkDenNgay);
@@ -998,10 +920,23 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                 <td class="c"></td>
             </tr>`;
 
+            const yTeTkPdf = currentData?.yTeData || buildYTeFallbackData(activeDaysAn, donGiaYTe);
+            const { theadHtml: thYTe, tbodyHtml: tbodyYTe } = buildYTePdfTableMarkup({
+                yTeWorkDays: yTeTkPdf.yTeWorkDays?.length ? yTeTkPdf.yTeWorkDays : activeDaysAn,
+                yTeList: yTeTkPdf.yTeList,
+                donGiaYTe: yTeTkPdf.don_gia_y_te || donGiaYTe,
+                sttWidth,
+                dayMinWidth,
+                daySubFont,
+                tongWidth,
+                kyTenWidth,
+            });
+
             const pageAn = renderPage(`BẢNG TÍNH CÔNG BÁN TRÚ ĂN${timeLabel ? ' - ' + timeLabel.toUpperCase() : ''}`, thAn, tbodyAn);
             const pageNgu = renderPage(`BẢNG TÍNH CÔNG BÁN TRÚ NGỦ${timeLabel ? ' - ' + timeLabel.toUpperCase() : ''}`, thNgu, tbodyNgu);
             const pageGs = renderPage(`BẢNG TÍNH CÔNG TRỰC GIÁM SÁT BÁN TRÚ${timeLabel ? ' - ' + timeLabel.toUpperCase() : ''}`, thGs, tbodyGs);
-            const htmlPages = `${pageAn}\n${pageNgu}\n${pageGs}`;
+            const pageYTe = renderPage(`BẢNG CHẤM CÔNG CÔNG TÁC Y TẾ VÀ CÔNG TÁC THIẾT BỊ ĐIỆN${timeLabel ? ' - ' + timeLabel.toUpperCase() : ''}`, thYTe, tbodyYTe);
+            const htmlPages = `${pageAn}\n${pageNgu}\n${pageGs}\n${pageYTe}`;
 
             const w = window.open('', '_blank');
             if (!w) return alert('Trình duyệt chặn popup!');
@@ -1011,196 +946,6 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
             alert('Lỗi: ' + err.message);
         } finally {
             setExportingTkCongPdf(false);
-        }
-    };
-
-    // Xuất Excel Bảng Tiền trực GV theo khoảng ngày (đồng bộ chuẩn với Kỳ chốt tiền trực)
-    const exportThongKeExcel = async () => {
-        let currentData = thongKeData;
-        if (!currentData || currentData.tu_ngay !== tkTuNgay || currentData.den_ngay !== tkDenNgay) {
-            currentData = await fetchThongKe(tkTuNgay, tkDenNgay);
-        }
-        if (!currentData || !currentData.data || currentData.data.length === 0) {
-            alert('Không có dữ liệu thống kê để xuất!');
-            return;
-        }
-        const startStr = currentData.tu_ngay || tkTuNgay;
-        const endStr = currentData.den_ngay || tkDenNgay;
-        const tuDMY = formatDateDMY(startStr);
-        const denDMY = formatDateDMY(endStr);
-        const timeLabel = getTimeRangeLabel(startStr, endStr, false);
-        const dgAn = currentData.don_gia_an || giaAn || 100000;
-        const dgNgu = currentData.don_gia_ngu || giaNgu || 180000;
-        const sumCaAn = currentData.summary?.totCaAn || 0;
-        const sumCaNgu = currentData.summary?.totCaNgu || 0;
-        const sumTien = currentData.summary?.totTienPhatSinh || 0;
-
-        const rows = [
-            [`BẢNG TỔNG HỢP TIỀN TRỰC BÁN TRÚ GIÁO VIÊN${timeLabel ? ' - ' + timeLabel.toUpperCase() : ''}`],
-            [`Thời gian: Từ ngày ${tuDMY} đến ngày ${denDMY}  |  Đơn giá ăn: ${dgAn.toLocaleString('vi-VN')}đ  |  Ngủ: ${dgNgu.toLocaleString('vi-VN')}đ`], [],
-            ['STT', 'Họ tên GV / Nhân sự trực', 'Số ca ăn', 'Đơn giá ăn', 'Số ca ngủ', 'Đơn giá ngủ', 'Tổng số ca', 'Trong đó trực thay', 'Tổng thành tiền (VNĐ)', 'Ký nhận', 'Ghi chú'],
-            ...currentData.data.map((g, i) => {
-                let ghiChu = '';
-                if (g.is_ngoai) ghiChu += 'Nhân sự ngoài DS. ';
-                if (g.so_ca_truc_thay > 0) ghiChu += `Gồm ${g.so_ca_truc_thay} ca trực thay. `;
-                if (g.so_ca_bi_thay > 0) ghiChu += `Có ${g.so_ca_bi_thay} ca người khác trực thay. `;
-                return [
-                    i + 1,
-                    g.ho_ten + (g.is_ngoai ? ' (Ngoài DS)' : ''),
-                    g.so_ca_an || 0,
-                    dgAn,
-                    g.so_ca_ngu || 0,
-                    dgNgu,
-                    (g.so_ca_an || 0) + (g.so_ca_ngu || 0),
-                    g.so_ca_truc_thay || 0,
-                    g.tong_tien || 0,
-                    '',
-                    ghiChu.trim()
-                ];
-            }),
-            [],
-            ['', 'TỔNG CỘNG', sumCaAn, '', sumCaNgu, '', sumCaAn + sumCaNgu, '', sumTien, '', '']
-        ];
-
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'BangTienGV');
-        XLSX.writeFile(wb, `bang-luong-gv_${startStr}_den_${endStr}.xlsx`);
-    };
-
-    // Xuất PDF Bảng Tiền trực GV theo khoảng ngày (đồng bộ chuẩn với Kỳ chốt tiền trực)
-    const exportThongKePDF = async () => {
-        let currentData = thongKeData;
-        if (!currentData || currentData.tu_ngay !== tkTuNgay || currentData.den_ngay !== tkDenNgay) {
-            currentData = await fetchThongKe(tkTuNgay, tkDenNgay);
-        }
-        if (!currentData || !currentData.data || currentData.data.length === 0) {
-            alert('Không có dữ liệu thống kê để xuất!');
-            return;
-        }
-        setExportingTkPdf(true);
-        try {
-            const startStr = currentData.tu_ngay || tkTuNgay;
-            const endStr = currentData.den_ngay || tkDenNgay;
-            const tuNgayDMY = formatDateDMY(startStr);
-            const denNgayDMY = formatDateDMY(endStr);
-            const timeLabel = getTimeRangeLabel(startStr, endStr, false);
-            const dateStr = `Từ ngày ${tuNgayDMY} đến ngày ${denNgayDMY}`;
-            const todayStr = `TP Hồ Chí Minh, ngày ${new Date().getDate()} tháng ${new Date().getMonth() + 1} năm ${new Date().getFullYear()}`;
-            const dgAn = currentData.don_gia_an || giaAn || 100000;
-            const dgNgu = currentData.don_gia_ngu || giaNgu || 180000;
-            const sumCaAn = currentData.summary?.totCaAn || 0;
-            const sumCaNgu = currentData.summary?.totCaNgu || 0;
-            const sumTien = currentData.summary?.totTienPhatSinh || 0;
-
-            let tbody = '';
-            currentData.data.forEach((g, i) => {
-                let note = '';
-                if (g.is_ngoai) note += ' (Ngoài DS)';
-                tbody += `<tr>
-          <td class="tc">${i + 1}</td>
-          <td class="tl">${g.ho_ten}${note ? ` <span style="font-size:8pt;font-style:italic;">${note}</span>` : ''}</td>
-          <td class="tc">${g.so_ca_an || 0}</td>
-          <td class="tr">${dgAn.toLocaleString('vi-VN')}</td>
-          <td class="tc">${g.so_ca_ngu || 0}</td>
-          <td class="tr">${dgNgu.toLocaleString('vi-VN')}</td>
-          <td class="tr" style="font-weight:bold;">${(g.tong_tien || 0).toLocaleString('vi-VN')} đ</td>
-          <td class="tc"></td>
-        </tr>`;
-            });
-            tbody += `<tr style="background:#ececec; font-weight:bold;">
-        <td colspan="2" class="tc">TỔNG CỘNG</td>
-        <td class="tc">${sumCaAn || ''}</td>
-        <td class="tc"></td>
-        <td class="tc">${sumCaNgu || ''}</td>
-        <td class="tc"></td>
-        <td class="tr" style="font-size:10pt; font-weight:bold;">${sumTien.toLocaleString('vi-VN')} đ</td>
-        <td class="tc"></td>
-      </tr>`;
-
-            const siTkPdf = resolveSchoolInfo(systemStatus, { tu_ngay: startStr, den_ngay: endStr });
-            const htmlPage = `
-      <div class="hdr-inner-an">
-        <table style="width:100%; border:none;">
-          <tr>
-            <td style="width:50%; text-align:center; vertical-align:top; border:none; padding:0;">
-              <div style="font-size:9.5pt;">SỞ GIÁO DỤC VÀ ĐÀO TẠO<br>THÀNH PHỐ HỒ CHÍ MINH</div>
-              ${siTkPdf.tenTruongHeaderBlockHtml}
-            </td>
-            <td style="width:50%; text-align:center; vertical-align:top; border:none; padding:0;">
-              <div style="font-size:9.5pt; font-weight:bold;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
-              <div style="font-size:9.5pt; font-weight:bold; text-decoration:underline;">Độc lập - Tự do - Hạnh phúc</div>
-            </td>
-          </tr>
-        </table>
-      </div>
-      <div style="text-align:center; margin: 10px 0 12px;">
-        <h1 style="font-size:15pt; font-weight:bold;">BẢNG TÍNH TIỀN TRỰC BÁN TRÚ GIÁO VIÊN</h1>
-        ${timeLabel ? `<div style="font-size:11pt; font-weight:bold; color:#1e293b; margin-top:2px;">${timeLabel.toUpperCase()}</div>` : ''}
-        <div style="font-size:10pt; margin-top:3px; font-style:italic;">(${dateStr})</div>
-      </div>
-
-      <table class="dt-an">
-        <thead>
-          <tr>
-            <th rowspan="2" style="width:36px;">STT</th>
-            <th rowspan="2" style="text-align:left; padding-left:8px;">Họ và tên Giáo viên</th>
-            <th colspan="2">Trực ca ăn</th>
-            <th colspan="2">Trực ca ngủ</th>
-            <th rowspan="2" style="width:125px;">Thành tiền (VNĐ)</th>
-            <th rowspan="2" style="width:85px;">Ký nhận</th>
-          </tr>
-          <tr>
-            <th style="width:48px;">Số ca</th>
-            <th style="width:78px;">Đơn giá</th>
-            <th style="width:48px;">Số ca</th>
-            <th style="width:78px;">Đơn giá</th>
-          </tr>
-        </thead>
-        <tbody>${tbody}</tbody>
-      </table>
-      <div class="ft-wrap-an">
-        <div class="ft-left-an">
-          <div style="height: 18px;"></div>
-          <div style="font-weight:bold; margin-top:2px; font-size:10.5pt; text-transform:uppercase;">KẾ TOÁN</div>
-          <div style="font-style:italic; font-size:9.5pt;">(Ký, ghi rõ họ tên)</div>
-          <div class="sig-space-an" style="height: 48px;"></div>
-          <div style="font-weight:bold; font-style:italic; font-size:11pt;">${currentData.ke_toan_name || keToanName || user?.fullname?.trim() || user?.username || ''}</div>
-        </div>
-        <div class="ft-right-an">
-          <div style="font-style:italic; height: 18px; line-height: 18px; font-size:10pt;">${todayStr}</div>
-          <div style="font-weight:bold; margin-top:2px; font-size:10.5pt; text-transform:uppercase;">${siTkPdf.chucVuKyUpper}</div>
-          <div style="font-style:italic; font-size:9.5pt;">(Ký, ghi rõ họ tên)</div>
-          <div class="sig-space-an" style="height: 48px;"></div>
-          <div style="font-weight:bold; font-style:italic; font-size:11pt;">${siTkPdf.isNewPeriod ? siTkPdf.nguoiKy : (currentData.quan_ly_name || quanLyName || siTkPdf.nguoiKy)}</div>
-        </div>
-      </div>`;
-
-            const css = `* { margin:0; padding:0; box-sizing:border-box; }
-      body { font-family:'Times New Roman',Times,serif; font-size:10pt; color:#000; background:#fff; padding: 10px 15px; }
-      .tc { text-align:center; } .tr { text-align:right; } .tl { text-align:left; padding-left:8px; }
-      .dt-an { width:100%; border-collapse:collapse; margin-bottom: 8px; border: 1px solid #000; }
-      .dt-an th, .dt-an td { border:1px solid #000; padding: 4px 5px; vertical-align:middle; font-size:9.5pt; line-height:1.2; }
-      .dt-an th { text-align:center; background:#ececec; font-weight:bold; }
-      .ft-wrap-an { width:100%; margin-top:10px; font-size:10pt; display:flex; justify-content:space-between; page-break-inside:avoid; break-inside:avoid; }
-      .ft-left-an { flex:1; text-align:center; } .ft-right-an { flex:1; text-align:center; } .sig-space-an { height:48px; }
-      @page { size:A4 portrait; margin: 1.2cm 1.2cm 1.2cm 1.8cm; }
-      @media print {
-        body { padding:0!important; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
-        * { color:#000!important; }
-        .dt-an th { background:#ececec!important; }
-        tr { page-break-inside:avoid; break-inside:avoid; }
-        .ft-wrap-an { page-break-inside:avoid; break-inside:avoid; }
-      }`;
-
-            const w = window.open('', '_blank');
-            if (!w) { alert('Trình duyệt chặn popup!'); return; }
-            w.document.write(`<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Bảng thanh toán tiền trực GV (${tuNgayDMY} đến ${denNgayDMY})</title><style>${css}</style></head><body>${htmlPage}<script>window.onload=function(){setTimeout(window.print,400);}</script></body></html>`);
-            w.document.close();
-        } catch (err) {
-            console.error('Lỗi xuất PDF:', err);
-            alert('Lỗi xuất PDF: ' + err.message);
-        } finally {
-            setExportingTkPdf(false);
         }
     };
 
@@ -1306,12 +1051,32 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
         setShowExportNguModal(true);
     };
 
+    const buildSelectedWeeksRangeQuery = (month, year, activeWeekIdxList) => {
+        const allMons = computeWeekMondayStrs(month, year);
+        if (!Array.isArray(activeWeekIdxList) || activeWeekIdxList.length === 0 || activeWeekIdxList.length >= allMons.length) {
+            return '';
+        }
+        const sortedIdx = [...activeWeekIdxList].filter(i => i >= 0 && i < allMons.length).sort((a, b) => a - b);
+        if (sortedIdx.length === 0) return '';
+        const monthStart = `${year}-${p2(month)}-01`;
+        const lastDay = new Date(year, month, 0).getDate();
+        const monthEnd = `${year}-${p2(month)}-${p2(lastDay)}`;
+        const firstMon = allMons[sortedIdx[0]];
+        const lastMonDate = new Date(allMons[sortedIdx[sortedIdx.length - 1]] + 'T00:00:00');
+        lastMonDate.setDate(lastMonDate.getDate() + 4);
+        const lastFri = `${lastMonDate.getFullYear()}-${p2(lastMonDate.getMonth() + 1)}-${p2(lastMonDate.getDate())}`;
+        const rangeTu = firstMon < monthStart ? monthStart : firstMon;
+        const rangeDen = lastFri > monthEnd ? monthEnd : lastFri;
+        return `&tu_ngay=${rangeTu}&den_ngay=${rangeDen}`;
+    };
+
     // ── Hàm xuất PDF báo cáo điểm danh ăn chính thức ──
     const exportBaoCaoAnPDF = async () => {
         if (exportAnRooms.length === 0) return alert('Vui lòng chọn ít nhất 1 phòng!');
         setExportingAn(true);
         try {
-            const res = await api.get(`/api/baocao/export-an/?thang=${exportAnMonth}&nam=${exportAnYear}`);
+            const weekQuery = buildSelectedWeeksRangeQuery(exportAnMonth, exportAnYear, exportAnWeeksActive);
+            const res = await api.get(`/api/baocao/export-an/?thang=${exportAnMonth}&nam=${exportAnYear}${weekQuery}`);
             if (!res.data?.ok) return alert('Lỗi tải dữ liệu: ' + (res.data?.error || ''));
             const { ngay_ban_tru: allNgay, data: dataByPhong, nam_hoc, nguoi_phu_trach, chuc_vu_ky: chucVuKyAn, so_thang, so_nam } = res.data;
 
@@ -1503,7 +1268,8 @@ body { font-family:'Times New Roman',Times,serif; font-size:8pt; color:#000; bac
         if (exportAnRooms.length === 0) return alert('Vui lòng chọn ít nhất 1 phòng!');
         setExportingAn(true);
         try {
-            const res = await api.get(`/api/baocao/export-an/?thang=${exportAnMonth}&nam=${exportAnYear}`);
+            const weekQuery = buildSelectedWeeksRangeQuery(exportAnMonth, exportAnYear, exportAnWeeksActive);
+            const res = await api.get(`/api/baocao/export-an/?thang=${exportAnMonth}&nam=${exportAnYear}${weekQuery}`);
             if (!res.data?.ok) return alert('Lỗi tải dữ liệu');
             const { ngay_ban_tru: allNgay, data: dataByPhong, so_thang, so_nam } = res.data;
             // Lọc ngày theo tuần được chọn
@@ -1594,7 +1360,8 @@ body { font-family:'Times New Roman',Times,serif; font-size:8pt; color:#000; bac
         if (exportNguRooms.length === 0) return alert('Vui lòng chọn ít nhất 1 phòng!');
         setExportingNgu(true);
         try {
-            const res = await api.get(`/api/baocao/export-ngu/?thang=${exportNguMonth}&nam=${exportNguYear}`);
+            const weekQuery = buildSelectedWeeksRangeQuery(exportNguMonth, exportNguYear, exportNguWeeksActive);
+            const res = await api.get(`/api/baocao/export-ngu/?thang=${exportNguMonth}&nam=${exportNguYear}${weekQuery}`);
             if (!res.data?.ok) return alert('Lỗi tải dữ liệu: ' + (res.data?.error || ''));
             const { ngay_ban_tru: allNgay, data: dataByPhong, nam_hoc, nguoi_phu_trach, chuc_vu_ky: chucVuKyNgu, so_thang, so_nam } = res.data;
 
@@ -1790,7 +1557,8 @@ body { font-family:'Times New Roman',Times,serif; font-size:8pt; color:#000; bac
         if (exportNguRooms.length === 0) return alert('Vui lòng chọn ít nhất 1 phòng!');
         setExportingNgu(true);
         try {
-            const res = await api.get(`/api/baocao/export-ngu/?thang=${exportNguMonth}&nam=${exportNguYear}`);
+            const weekQuery = buildSelectedWeeksRangeQuery(exportNguMonth, exportNguYear, exportNguWeeksActive);
+            const res = await api.get(`/api/baocao/export-ngu/?thang=${exportNguMonth}&nam=${exportNguYear}${weekQuery}`);
             if (!res.data?.ok) return alert('Lỗi tải dữ liệu');
             const { ngay_ban_tru: allNgay, data: dataByPhong, so_thang, so_nam } = res.data;
             // Lọc ngày theo tuần được chọn
@@ -2576,132 +2344,16 @@ body{font-family:'Times New Roman',Times,serif;font-size:8.8pt;color:#000;backgr
         w.document.close();
     };
 
-    // ── Hàm xuất PDF bảng tính tiền trực GV ──
-    const [exportingGvPdf, setExportingGvPdf] = useState(false);
-    const exportGvPDF = () => {
-        if (gvData.length === 0) return alert('Không có dữ liệu để xuất!');
-        setExportingGvPdf(true);
-        try {
-            const tuNgayDMY = tuNgayGV.split('-').reverse().join('/');
-            const denNgayDMY = denNgayGV.split('-').reverse().join('/');
-            const timeLabel = getTimeRangeLabel(tuNgayGV, denNgayGV);
-            const dateStr = `Từ ngày ${tuNgayDMY} đến ngày ${denNgayDMY}`;
-            const todayStr = `TP Hồ Chí Minh, ngày ${new Date().getDate()} tháng ${new Date().getMonth() + 1} năm ${new Date().getFullYear()}`;
-
-            let tbody = '';
-            gvData.forEach((g, i) => {
-                let note = '';
-                if (g.is_ngoai) note += ' (Ngoài DS)';
-                tbody += `<tr>
-          <td class="tc">${i + 1}</td>
-          <td class="tl">${g.ho_ten}${note ? ` <span style="font-size:8pt;font-style:italic;">${note}</span>` : ''}</td>
-          <td class="tc">${g.so_ca_an || 0}</td>
-          <td class="tr">${giaAn.toLocaleString('vi-VN')}</td>
-          <td class="tc">${g.so_ca_ngu || 0}</td>
-          <td class="tr">${giaNgu.toLocaleString('vi-VN')}</td>
-          <td class="tr" style="font-weight:bold;">${g.tong_tien.toLocaleString('vi-VN')} đ</td>
-          <td class="tc"></td>
-        </tr>`;
-            });
-            tbody += `<tr style="background:#ececec; font-weight:bold;">
-        <td colspan="2" class="tc">TỔNG CỘNG</td>
-        <td class="tc">${totCaAn || ''}</td>
-        <td class="tc"></td>
-        <td class="tc">${totCaNgu || ''}</td>
-        <td class="tc"></td>
-        <td class="tr" style="font-size:10pt; font-weight:bold;">${totTien.toLocaleString('vi-VN')} đ</td>
-        <td class="tc"></td>
-      </tr>`;
-
-            const siGvPdf = resolveSchoolInfo(systemStatus, { tu_ngay: tuNgayGV, den_ngay: denNgayGV });
-            const htmlPage = `
-      <div class="hdr-inner-an">
-        <table style="width:100%; border:none;">
-          <tr>
-            <td style="width:50%; text-align:center; vertical-align:top; border:none; padding:0;">
-              <div style="font-size:9.5pt;">SỞ GIÁO DỤC VÀ ĐÀO TẠO<br>THÀNH PHỐ HỒ CHÍ MINH</div>
-              ${siGvPdf.tenTruongHeaderBlockHtml}
-            </td>
-            <td style="width:50%; text-align:center; vertical-align:top; border:none; padding:0;">
-              <div style="font-size:9.5pt; font-weight:bold;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
-              <div style="font-size:9.5pt; font-weight:bold; text-decoration:underline;">Độc lập - Tự do - Hạnh phúc</div>
-            </td>
-          </tr>
-        </table>
-      </div>
-      <div style="text-align:center; margin: 10px 0 12px;">
-        <h1 style="font-size:15pt; font-weight:bold;">BẢNG TÍNH TIỀN TRỰC BÁN TRÚ GIÁO VIÊN</h1>
-        ${timeLabel ? `<div style="font-size:11pt; font-weight:bold; color:#1e293b; margin-top:2px;">${timeLabel.toUpperCase()}</div>` : ''}
-        <div style="font-size:10pt; margin-top:3px; font-style:italic;">(${dateStr})</div>
-      </div>
-
-      <table class="dt-an">
-        <thead>
-          <tr>
-            <th rowspan="2" style="width:36px;">STT</th>
-            <th rowspan="2" style="text-align:left; padding-left:8px;">Họ và tên Giáo viên</th>
-            <th colspan="2">Trực ca ăn</th>
-            <th colspan="2">Trực ca ngủ</th>
-            <th rowspan="2" style="width:125px;">Thành tiền (VNĐ)</th>
-            <th rowspan="2" style="width:85px;">Ký nhận</th>
-          </tr>
-          <tr>
-            <th style="width:48px;">Số ca</th>
-            <th style="width:78px;">Đơn giá</th>
-            <th style="width:48px;">Số ca</th>
-            <th style="width:78px;">Đơn giá</th>
-          </tr>
-        </thead>
-        <tbody>${tbody}</tbody>
-      </table>
-      <div class="ft-wrap-an">
-        <div class="ft-left-an">
-          <div style="height: 18px;"></div>
-          <div style="font-weight:bold; margin-top:2px; font-size:10.5pt; text-transform:uppercase;">KẾ TOÁN</div>
-          <div style="font-style:italic; font-size:9.5pt;">(Ký, ghi rõ họ tên)</div>
-          <div class="sig-space-an" style="height: 48px;"></div>
-          <div style="font-weight:bold; font-style:italic; font-size:11pt;">${keToanName || user?.fullname?.trim() || user?.username || ''}</div>
-        </div>
-        <div class="ft-right-an">
-          <div style="font-style:italic; height: 18px; line-height: 18px; font-size:10pt;">${todayStr}</div>
-          <div style="font-weight:bold; margin-top:2px; font-size:10.5pt; text-transform:uppercase;">${siGvPdf.chucVuKyUpper}</div>
-          <div style="font-style:italic; font-size:9.5pt;">(Ký, ghi rõ họ tên)</div>
-          <div class="sig-space-an" style="height: 48px;"></div>
-          <div style="font-weight:bold; font-style:italic; font-size:11pt;">${siGvPdf.isNewPeriod ? siGvPdf.nguoiKy : (quanLyName || siGvPdf.nguoiKy)}</div>
-        </div>
-      </div>`;
-
-            const css = `* { margin:0; padding:0; box-sizing:border-box; }
-      body { font-family:'Times New Roman',Times,serif; font-size:10pt; color:#000; background:#fff; padding: 10px 15px; }
-      .tc { text-align:center; } .tr { text-align:right; } .tl { text-align:left; padding-left:8px; }
-      .dt-an { width:100%; border-collapse:collapse; margin-bottom: 8px; border: 1px solid #000; }
-      .dt-an th, .dt-an td { border:1px solid #000; padding: 4px 5px; vertical-align:middle; font-size:9.5pt; line-height:1.2; }
-      .dt-an th { text-align:center; background:#ececec; font-weight:bold; }
-      .ft-wrap-an { width:100%; margin-top:10px; font-size:10pt; display:flex; justify-content:space-between; page-break-inside:avoid; break-inside:avoid; }
-      .ft-left-an { flex:1; text-align:center; } .ft-right-an { flex:1; text-align:center; } .sig-space-an { height:48px; }
-      @page { size:A4 portrait; margin: 1.2cm 1.2cm 1.2cm 1.8cm; }
-      @media print {
-        body { padding:0!important; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
-        * { color:#000!important; }
-        .dt-an th { background:#ececec!important; }
-        tr { page-break-inside:avoid; break-inside:avoid; }
-        .ft-wrap-an { page-break-inside:avoid; break-inside:avoid; }
-      }`;
-
-            const w = window.open('', '_blank');
-            if (!w) return alert('Trình duyệt chặn popup!');
-            w.document.write(`<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Bảng thanh toán tiền trực GV (${tuNgayDMY} đến ${denNgayDMY})</title><style>${css}</style></head><body>${htmlPage}<script>window.onload=function(){setTimeout(window.print,400);}</script></body></html>`);
-            w.document.close();
-        } catch (err) {
-            alert('Lỗi: ' + err.message);
-        } finally {
-            setExportingGvPdf(false);
-        }
-    };
+    const getKyGvCheckEnd = () => (
+        selectedKy?.trang_thai !== 'da_chot' && selectedKy?.den_ngay
+            ? selectedKy.den_ngay
+            : denNgayGV
+    );
 
     // ── Hàm xuất Excel Công GV ──
-    const exportGvCongExcel = () => {
+    const exportGvCongExcel = async () => {
         if (gvData.length === 0) return alert('Không có dữ liệu để xuất!');
+        if (!(await verifyExportRange(tuNgayGV, getKyGvCheckEnd()))) return;
         const tuNgayDMY = tuNgayGV.split('-').reverse().join('/');
         const denNgayDMY = denNgayGV.split('-').reverse().join('/');
         const timeLabel = getTimeRangeLabel(tuNgayGV, denNgayGV);
@@ -2822,13 +2474,57 @@ body{font-family:'Times New Roman',Times,serif;font-size:8.8pt;color:#000;backgr
         wsGs['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: headerRowGs.length - 1 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: headerRowGs.length - 1 } }];
         XLSX.utils.book_append_sheet(wb, wsGs, 'Công GS Bán Trú');
 
+        const yTeGvEx = kyYTeData || buildYTeFallbackData(activeDaysAn, donGiaYTe);
+        const siGvYTeEx = resolveSchoolInfo(systemStatus, { tu_ngay: tuNgayGV, den_ngay: denNgayGV });
+        const wsYTeGv = buildYTeExcelWorksheet({
+            tuNgay: tuNgayGV,
+            denNgay: denNgayGV,
+            namHoc,
+            timeLabel,
+            yTeWorkDays: yTeGvEx.yTeWorkDays?.length ? yTeGvEx.yTeWorkDays : activeDaysAn,
+            yTeList: yTeGvEx.yTeList,
+            donGiaYTe: yTeGvEx.don_gia_y_te || donGiaYTe,
+            nguoiLap: user?.fullname?.trim() || user?.username || keToanName || '',
+            chucVuKy: siGvYTeEx.chucVuKy,
+            nguoiKy: siGvYTeEx.isNewPeriod ? siGvYTeEx.nguoiKy : (quanLyName || siGvYTeEx.nguoiKy),
+        });
+        XLSX.utils.book_append_sheet(wb, wsYTeGv, 'Chấm công YT-TB');
+
         XLSX.writeFile(wb, `bang-cong-gv_${tuNgayGV}_den_${denNgayGV}.xlsx`);
+    };
+
+    // Xuất riêng file tính công Y tế (bố cục giống GV bình thường, chỉ 1 mình Cô Mai Quỳnh Châu)
+    const exportStandaloneYTe = async (format = 'excel', tu = tuNgayGV, den = denNgayGV) => {
+        const checkDen = (tu === tuNgayGV && den === denNgayGV) ? getKyGvCheckEnd() : den;
+        if (!tu || !checkDen) return alert('Chưa xác định khoảng ngày!');
+        if (!(await verifyExportRange(tu, checkDen))) return;
+        try {
+            const res = await api.get(`/api/baocao/y-te-chi-tiet/?tu_ngay=${tu}&den_ngay=${den}`);
+            const d = res.data?.ok ? res.data : (kyYTeData || {});
+            const args = {
+                tuNgay: tu,
+                denNgay: den,
+                yTeWorkDays: d.yTeWorkDays || d.workDays || [],
+                yTeList: d.yTeList || [],
+                donGiaYTe: d.don_gia_y_te || donGiaYTe,
+                systemStatus,
+                quanLyName: d.quan_ly_name || quanLyName || '',
+                keToanName: d.ke_toan_name || keToanName || '',
+                nguoiLap: user?.fullname?.trim() || user?.username || keToanName || '',
+                nguoiLapRole: (user?.role === 'ke_toan' || user?.is_ke_toan) ? 'KẾ TOÁN' : 'NGƯỜI LẬP BẢNG',
+            };
+            if (format === 'pdf') exportYTePDF(args);
+            else exportYTeExcel(args);
+        } catch (err) {
+            alert('Lỗi xuất bảng công Y tế: ' + (err.response?.data?.error || err.message));
+        }
     };
 
     // ── Hàm xuất PDF Công GV (Tách riêng 2 bảng Ăn và Ngủ) ──
     const [exportingGvCongPdf, setExportingGvCongPdf] = useState(false);
-    const exportGvCongPDF = () => {
+    const exportGvCongPDF = async () => {
         if (gvData.length === 0) return alert('Không có dữ liệu để xuất!');
+        if (!(await verifyExportRange(tuNgayGV, getKyGvCheckEnd()))) return;
         setExportingGvCongPdf(true);
         try {
             const tuNgayDMY = tuNgayGV.split('-').reverse().join('/');
@@ -3033,10 +2729,18 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                 <td class="c"></td>
             </tr>`;
 
+            const yTeGvPdf = kyYTeData || buildYTeFallbackData(activeDaysAn, donGiaYTe);
+            const { theadHtml: thYTe, tbodyHtml: tbodyYTe } = buildYTePdfTableMarkup({
+                yTeWorkDays: yTeGvPdf.yTeWorkDays?.length ? yTeGvPdf.yTeWorkDays : activeDaysAn,
+                yTeList: yTeGvPdf.yTeList,
+                donGiaYTe: yTeGvPdf.don_gia_y_te || donGiaYTe,
+            });
+
             const pageAn = renderPage(`BẢNG TÍNH CÔNG BÁN TRÚ ĂN${timeLabel ? ' - ' + timeLabel.toUpperCase() : ''}`, thAn, tbodyAn);
             const pageNgu = renderPage(`BẢNG TÍNH CÔNG BÁN TRÚ NGỦ${timeLabel ? ' - ' + timeLabel.toUpperCase() : ''}`, thNgu, tbodyNgu);
             const pageGs = renderPage(`BẢNG TÍNH CÔNG TRỰC GIÁM SÁT BÁN TRÚ${timeLabel ? ' - ' + timeLabel.toUpperCase() : ''}`, thGs, tbodyGs);
-            const htmlPages = `${pageAn}\n${pageNgu}\n${pageGs}`;
+            const pageYTe = renderPage(`BẢNG CHẤM CÔNG CÔNG TÁC Y TẾ VÀ CÔNG TÁC THIẾT BỊ ĐIỆN${timeLabel ? ' - ' + timeLabel.toUpperCase() : ''}`, thYTe, tbodyYTe);
+            const htmlPages = `${pageAn}\n${pageNgu}\n${pageGs}\n${pageYTe}`;
 
             const w = window.open('', '_blank');
             if (!w) return alert('Trình duyệt chặn popup!');
@@ -3050,7 +2754,12 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
     };
 
     // ── EXPORT ──
-    const exportHsExcel = () => {
+    const exportHsExcel = async () => {
+        if (hsChuaChotError) {
+            alert(hsChuaChotError);
+            return;
+        }
+        if (!(await verifyExportRange(tuNgayHS, denNgayHS))) return;
         const tuNgayDMY = tuNgayHS ? tuNgayHS.split('-').reverse().join('/') : '';
         const denNgayDMY = denNgayHS ? denNgayHS.split('-').reverse().join('/') : '';
         const rows = [
@@ -3063,41 +2772,6 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'HS');
         XLSX.writeFile(wb, `baocao-hs-${tuNgayHS}-den-${denNgayHS}.xlsx`);
-    };
-
-    const exportGvExcel = () => {
-        const tuNgayDMY = tuNgayGV.split('-').reverse().join('/');
-        const denNgayDMY = denNgayGV.split('-').reverse().join('/');
-        const timeLabel = getTimeRangeLabel(tuNgayGV, denNgayGV);
-        const rows = [
-            [`BẢNG TỔNG HỢP TIỀN TRỰC BÁN TRÚ GIÁO VIÊN${timeLabel ? ' - ' + timeLabel.toUpperCase() : ''}`],
-            [`Thời gian: Từ ngày ${tuNgayDMY} đến ngày ${denNgayDMY}  |  Đơn giá ăn: ${giaAn.toLocaleString('vi-VN')}đ  |  Ngủ: ${giaNgu.toLocaleString('vi-VN')}đ`], [],
-            ['STT', 'Họ tên GV / Nhân sự trực', 'Số ca ăn', 'Đơn giá ăn', 'Số ca ngủ', 'Đơn giá ngủ', 'Tổng số ca', 'Trong đó trực thay', 'Tổng thành tiền (VNĐ)', 'Ký nhận', 'Ghi chú'],
-            ...gvData.map((g, i) => {
-                let ghiChu = '';
-                if (g.is_ngoai) ghiChu += 'Nhân sự ngoài DS. ';
-                if (g.so_ca_truc_thay > 0) ghiChu += `Gồm ${g.so_ca_truc_thay} ca trực thay. `;
-                if (g.so_ca_bi_thay > 0) ghiChu += `Có ${g.so_ca_bi_thay} ca người khác trực thay. `;
-                return [
-                    i + 1,
-                    g.ho_ten + (g.is_ngoai ? ' (Ngoài DS)' : ''),
-                    g.so_ca_an,
-                    giaAn,
-                    g.so_ca_ngu,
-                    giaNgu,
-                    g.so_ca_an + g.so_ca_ngu,
-                    g.so_ca_truc_thay || 0,
-                    g.tong_tien,
-                    '', // Ký nhận
-                    ghiChu.trim()
-                ];
-            }),
-            [],
-            ['', 'TỔNG CỘNG', totCaAn, '', totCaNgu, '', totCaAn + totCaNgu, '', totTien, '', '']
-        ];
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'GV');
-        XLSX.writeFile(wb, `bang-luong-gv_${tuNgayGV}_den_${denNgayGV}.xlsx`);
     };
 
     // ── Hàm nạp dữ liệu HS vắng theo ngày ──
@@ -3809,11 +3483,6 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                     <i className="fas fa-chalkboard-teacher"></i> Thống kê Trực Giáo viên
                 </button>
                 )}
-                {canAccessTaiChinh && (
-                <button className={`bc-main-tab${activeTab === 'panel-taichinh' ? ' active' : ''}`} onClick={() => { setActiveTab('panel-taichinh'); if (tcData.length === 0) fetchTaiChinh(tcDotSelected, tcLopSelected); }}>
-                    <i className="fas fa-file-invoice-dollar"></i> Sổ Thu Tiền &amp; Khóa Kỳ
-                </button>
-                )}
             </div>
 
             {/* PANEL SĨ SỐ HỌC SINH TỪNG THÁNG (TÍNH VÀO NGÀY CUỐI THÁNG) */}
@@ -4190,11 +3859,12 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                                             type="button"
                                             className="btn btn-sm"
                                             onClick={() => {
+                                                const defaultEnd = selectedKy.den_ngay && selectedKy.den_ngay < today ? selectedKy.den_ngay : today;
                                                 setChotTuNgay(selectedKy.tu_ngay);
-                                                setChotDenNgay(today);
+                                                setChotDenNgay(defaultEnd);
                                                 setChotGhiChu('');
                                                 setConfirmChotKyText('');
-                                                fetchPreviewChot(today, selectedKy.tu_ngay);
+                                                fetchPreviewChot(defaultEnd, selectedKy.tu_ngay);
                                                 setShowChotKyModal(true);
                                             }}
                                             style={{
@@ -4247,8 +3917,8 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
 
                                 {loadingGV && <span style={{ color: 'var(--primary)', fontSize: '0.88rem' }}><i className="fas fa-spinner fa-spin"></i> Đang tải dữ liệu...</span>}
 
-                                {/* Nút Bảng Tổng Hợp mới + 4 nút xuất Báo cáo giữ nguyên */}
-                                <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                {/* Nút Bảng Tổng Hợp & nhóm nút xuất gọn 1 hàng */}
+                                <div style={{ marginLeft: 'auto', display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                                     <button
                                         type="button"
                                         className="btn btn-sm"
@@ -4258,27 +3928,27 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                                             color: '#ffffff',
                                             fontWeight: 700,
                                             border: 'none',
-                                            boxShadow: '0 2px 6px rgba(2,132,199,0.3)',
+                                            boxShadow: '0 2px 6px rgba(2,132,199,0.25)',
                                             display: 'flex',
                                             alignItems: 'center',
-                                            gap: 6
+                                            gap: 5,
+                                            padding: '5px 10px',
+                                            whiteSpace: 'nowrap',
                                         }}
-                                        title="Bảng tổng hợp CB-GV-NV tham gia bán trú và Bảng tính công ăn có Đơn giá"
+                                        title="Bảng tổng hợp CB-GV-NV tham gia bán trú và Bảng tính công có Đơn giá"
                                     >
-                                        <i className="fas fa-file-invoice-dollar"></i> Bảng Tổng Hợp & Công (Mới)
+                                        <i className="fas fa-file-invoice-dollar"></i> Bảng Tổng Hợp
                                     </button>
-                                    <div style={{ width: 1, background: '#cbd5e1', margin: '0 2px' }}></div>
-                                    <button className="btn btn-sm" onClick={exportGvCongExcel} style={{ color: '#059669', border: '1.5px solid #34d399', backgroundColor: '#ecfdf5', fontWeight: 600, boxShadow: '0 2px 4px rgba(52,211,153,0.1)' }}><i className="fas fa-file-excel" style={{ marginRight: 4 }}></i> Bảng Công (Excel)</button>
-                                    <button className="btn btn-sm" onClick={exportGvCongPDF} disabled={exportingGvCongPdf} style={{ color: '#dc2626', border: '1.5px solid #f87171', backgroundColor: '#fef2f2', fontWeight: 600, boxShadow: '0 2px 4px rgba(248,113,113,0.1)' }}>
-                                        {exportingGvCongPdf ? <i className="fas fa-spinner fa-spin" style={{ marginRight: 4 }}></i> : <i className="fas fa-file-pdf" style={{ marginRight: 4 }}></i>} Bảng Công (PDF)
-                                    </button>
-                                    <div style={{ width: 1, background: '#cbd5e1', margin: '0 2px' }}></div>
-                                    <button className="btn btn-sm" onClick={exportGvExcel} style={{ color: '#16a34a', border: '1.5px solid #86efac', backgroundColor: '#f0fdf4', fontWeight: 600, boxShadow: '0 2px 4px rgba(22,163,74,0.1)' }} title="Xuất Bảng tính tiền trực GV ra Excel">
-                                        <i className="fas fa-file-excel" style={{ marginRight: 4 }}></i> Bảng Tiền (Excel)
-                                    </button>
-                                    <button className="btn btn-sm" onClick={exportGvPDF} disabled={exportingGvPdf} style={{ color: '#dc2626', border: '1.5px solid #f87171', backgroundColor: '#fef2f2', fontWeight: 600, boxShadow: '0 2px 4px rgba(248,113,113,0.1)' }} title="Xuất Bảng tính tiền trực GV ra PDF">
-                                        {exportingGvPdf ? <i className="fas fa-spinner fa-spin" style={{ marginRight: 4 }}></i> : <i className="fas fa-file-pdf" style={{ marginRight: 4 }}></i>} Bảng Tiền (PDF)
-                                    </button>
+                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 8, padding: '2px 6px', whiteSpace: 'nowrap' }}>
+                                        <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#334155', marginRight: 2 }}>Bảng công:</span>
+                                        <button type="button" className="btn btn-sm" onClick={exportGvCongExcel} style={{ color: '#059669', backgroundColor: '#ecfdf5', border: '1px solid #6ee7b7', fontWeight: 600, padding: '2px 7px', fontSize: '0.76rem' }} title="Xuất Excel Bảng tính công bán trú (Ăn, Ngủ, GS Bán Trú & Y Tế)"><i className="fas fa-file-excel"></i> Excel</button>
+                                        <button type="button" className="btn btn-sm" onClick={exportGvCongPDF} disabled={exportingGvCongPdf} style={{ color: '#dc2626', backgroundColor: '#fef2f2', border: '1px solid #fca5a5', fontWeight: 600, padding: '2px 7px', fontSize: '0.76rem' }} title="Xuất PDF A4 Ngang Bảng tính công bán trú"><i className={exportingGvCongPdf ? 'fas fa-spinner fa-spin' : 'fas fa-file-pdf'}></i> PDF</button>
+                                    </div>
+                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: '#f0fdfa', border: '1px solid #99f6e4', borderRadius: 8, padding: '2px 6px', whiteSpace: 'nowrap' }}>
+                                        <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#0f766e', marginRight: 2 }}><i className="fas fa-briefcase-medical" style={{ marginRight: 3 }}></i>Y tế &amp; TB:</span>
+                                        <button type="button" className="btn btn-sm" onClick={() => exportStandaloneYTe('excel', tuNgayGV, denNgayGV)} style={{ color: '#0f766e', backgroundColor: '#fff', border: '1px solid #5eead4', fontWeight: 600, padding: '2px 7px', fontSize: '0.76rem' }} title="Xuất Bảng chấm công Công tác Y tế & Thiết bị điện ra Excel">Excel</button>
+                                        <button type="button" className="btn btn-sm" onClick={() => exportStandaloneYTe('pdf', tuNgayGV, denNgayGV)} style={{ color: '#be123c', backgroundColor: '#fff', border: '1px solid #fda4af', fontWeight: 600, padding: '2px 7px', fontSize: '0.76rem' }} title="Xuất Bảng chấm công Công tác Y tế & Thiết bị điện ra PDF">PDF</button>
+                                    </div>
                                 </div>
                             </div>
 
@@ -4529,140 +4199,127 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                     {/* ═══ SUB-TAB 2: THỐNG KÊ LINH HOẠT THEO KHOẢNG NGÀY ═══ */}
                     {subTabGV === 'thong_ke' && (
                         <div>
-                            {/* Bộ lọc Từ ngày - Đến ngày */}
-                            <div className="bc-filter-row" style={{ marginBottom: 16, display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center' }}>
-                                <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                        <label style={{ fontWeight: 700, fontSize: '0.9rem', color: '#334155' }}>
-                                            <i className="fas fa-calendar-alt" style={{ marginRight: 4, color: 'var(--primary)' }}></i> Từ ngày:
-                                        </label>
-                                        <input
-                                            type="date"
-                                            value={tkTuNgay}
-                                            max={tkDenNgay || today}
-                                            onChange={e => {
-                                                const val = e.target.value;
-                                                setTkTuNgay(val);
-                                                if (val && tkDenNgay && val <= tkDenNgay) {
-                                                    fetchThongKe(val, tkDenNgay);
-                                                }
-                                            }}
-                                            style={{ padding: '6px 12px', borderRadius: 8, border: '1.5px solid #cbd5e1', fontSize: '0.9rem' }}
-                                        />
-                                        <span style={{ fontWeight: 600, color: 'var(--primary)', fontSize: '0.85rem' }}>({formatDateDMY(tkTuNgay)})</span>
-                                    </div>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                        <label style={{ fontWeight: 700, fontSize: '0.9rem', color: '#334155' }}>
-                                            <i className="fas fa-calendar-alt" style={{ marginRight: 4, color: 'var(--primary)' }}></i> Đến ngày:
-                                        </label>
-                                        <input
-                                            type="date"
-                                            value={tkDenNgay}
-                                            min={tkTuNgay}
-                                            max={today}
-                                            onChange={e => {
-                                                const val = e.target.value;
-                                                setTkDenNgay(val);
-                                                if (val && tkTuNgay && tkTuNgay <= val) {
-                                                    fetchThongKe(tkTuNgay, val);
-                                                }
-                                            }}
-                                            style={{ padding: '6px 12px', borderRadius: 8, border: '1.5px solid #cbd5e1', fontSize: '0.9rem' }}
-                                        />
-                                        <span style={{ fontWeight: 600, color: 'var(--primary)', fontSize: '0.85rem' }}>({formatDateDMY(tkDenNgay)})</span>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        className="btn btn-primary btn-sm"
-                                        onClick={() => fetchThongKe(tkTuNgay, tkDenNgay)}
-                                        disabled={loadingThongKe}
-                                        style={{ fontWeight: 700, borderRadius: 8, display: 'flex', alignItems: 'center', gap: 6 }}
-                                    >
-                                        {loadingThongKe ? <i className="fas fa-spinner fa-spin"></i> : <i className="fas fa-search"></i>}
-                                        Xem thống kê
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className="btn btn-sm btn-outline"
-                                        onClick={() => {
-                                            setTkTuNgay('2026-09-07');
-                                            setTkDenNgay('2026-09-30');
-                                            fetchThongKe('2026-09-07', '2026-09-30');
-                                        }}
-                                        style={{ fontWeight: 600, borderRadius: 8 }}
-                                    >
-                                        Tháng 9 (07/09 - 30/09)
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className="btn btn-sm btn-outline"
-                                        onClick={() => {
-                                            const endOct = today < '2026-10-31' ? today : '2026-10-31';
-                                            setTkTuNgay('2026-10-01');
-                                            setTkDenNgay(endOct);
-                                            fetchThongKe('2026-10-01', endOct);
-                                        }}
-                                        style={{ fontWeight: 600, borderRadius: 8 }}
-                                    >
-                                        Tháng 10 (01/10 - {formatDateDMY(today < '2026-10-31' ? today : '2026-10-31').slice(0, 5)})
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className="btn btn-sm btn-outline"
-                                        onClick={() => {
-                                            setTkTuNgay('2026-09-07');
-                                            setTkDenNgay(today);
-                                            fetchThongKe('2026-09-07', today);
-                                        }}
-                                        style={{ fontWeight: 600, borderRadius: 8 }}
-                                    >
-                                        Đến nay ({formatDateDMY(today)})
-                                    </button>
-                                </div>
+                            {/* Bộ lọc Từ ngày - Đến ngày (Bố cục gọn 2 phần cân đối) */}
+                            <div className="bc-filter-row" style={{ marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between', width: '100%' }}>
+                                    <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                            <label style={{ fontWeight: 700, fontSize: '0.86rem', color: '#334155', whiteSpace: 'nowrap' }}>
+                                                <i className="fas fa-calendar-alt" style={{ marginRight: 4, color: 'var(--primary)' }}></i> Từ:
+                                            </label>
+                                            <input
+                                                type="date"
+                                                value={tkTuNgay}
+                                                max={tkDenNgay || today}
+                                                onChange={e => {
+                                                    const val = e.target.value;
+                                                    setTkTuNgay(val);
+                                                    if (val && tkDenNgay && val <= tkDenNgay) {
+                                                        fetchThongKe(val, tkDenNgay);
+                                                    }
+                                                }}
+                                                style={{ padding: '5px 10px', borderRadius: 8, border: '1.5px solid #cbd5e1', fontSize: '0.86rem' }}
+                                            />
+                                        </div>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                            <label style={{ fontWeight: 700, fontSize: '0.86rem', color: '#334155', whiteSpace: 'nowrap' }}>
+                                                Đến:
+                                            </label>
+                                            <input
+                                                type="date"
+                                                value={tkDenNgay}
+                                                min={tkTuNgay}
+                                                max={maxReportDate}
+                                                onChange={e => {
+                                                    const val = e.target.value;
+                                                    setTkDenNgay(val);
+                                                    if (val && tkTuNgay && tkTuNgay <= val) {
+                                                        fetchThongKe(tkTuNgay, val);
+                                                    }
+                                                }}
+                                                style={{ padding: '5px 10px', borderRadius: 8, border: '1.5px solid #cbd5e1', fontSize: '0.86rem' }}
+                                            />
+                                        </div>
+                                        <button
+                                            type="button"
+                                            className="btn btn-primary btn-sm"
+                                            onClick={() => fetchThongKe(tkTuNgay, tkDenNgay)}
+                                            disabled={loadingThongKe}
+                                            style={{ fontWeight: 700, borderRadius: 8, display: 'inline-flex', alignItems: 'center', gap: 5, padding: '5px 12px', whiteSpace: 'nowrap' }}
+                                        >
+                                            {loadingThongKe ? <i className="fas fa-spinner fa-spin"></i> : <i className="fas fa-search"></i>}
+                                            Xem
+                                        </button>
 
-                                {/* Export buttons for Thống kê (Đồng bộ format với Kỳ chốt tiền trực) */}
-                                <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                                    <button
-                                        type="button"
-                                        className="btn btn-sm"
-                                        onClick={exportThongKeCongExcel}
-                                        style={{ color: '#059669', border: '1.5px solid #34d399', backgroundColor: '#ecfdf5', fontWeight: 600, boxShadow: '0 2px 4px rgba(52,211,153,0.1)' }}
-                                        title="Xuất Bảng tính công bán trú (Ăn & Ngủ) khung nằm ngang ra Excel"
-                                    >
-                                        <i className="fas fa-file-excel" style={{ marginRight: 4 }}></i> Bảng Công (Excel)
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className="btn btn-sm"
-                                        onClick={exportThongKeCongPDF}
-                                        disabled={exportingTkCongPdf}
-                                        style={{ color: '#dc2626', border: '1.5px solid #f87171', backgroundColor: '#fef2f2', fontWeight: 600, boxShadow: '0 2px 4px rgba(248,113,113,0.1)' }}
-                                        title="Xuất Bảng tính công bán trú (Ăn & Ngủ) khung nằm ngang A4 Landscape ra PDF"
-                                    >
-                                        {exportingTkCongPdf ? <i className="fas fa-spinner fa-spin" style={{ marginRight: 4 }}></i> : <i className="fas fa-file-pdf" style={{ marginRight: 4 }}></i>}
-                                        Bảng Công (PDF)
-                                    </button>
-                                    <div style={{ width: 1, height: 22, background: '#cbd5e1', margin: '0 2px' }}></div>
-                                    <button
-                                        type="button"
-                                        className="btn btn-sm"
-                                        onClick={exportThongKeExcel}
-                                        style={{ color: '#16a34a', border: '1.5px solid #86efac', backgroundColor: '#f0fdf4', fontWeight: 600, boxShadow: '0 2px 4px rgba(22,163,74,0.1)' }}
-                                        title="Xuất Bảng tính tiền trực GV ra Excel"
-                                    >
-                                        <i className="fas fa-file-excel" style={{ marginRight: 4 }}></i> Bảng Tiền (Excel)
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className="btn btn-sm"
-                                        onClick={exportThongKePDF}
-                                        disabled={exportingTkPdf}
-                                        style={{ color: '#dc2626', border: '1.5px solid #f87171', backgroundColor: '#fef2f2', fontWeight: 600, boxShadow: '0 2px 4px rgba(248,113,113,0.1)' }}
-                                        title="Xuất Bảng tính tiền trực GV ra PDF"
-                                    >
-                                        {exportingTkPdf ? <i className="fas fa-spinner fa-spin" style={{ marginRight: 4 }}></i> : <i className="fas fa-file-pdf" style={{ marginRight: 4 }}></i>}
-                                        Bảng Tiền (PDF)
-                                    </button>
+                                        {kyList.length > 0 && (
+                                            <select
+                                                value={kyList.find(k => k.tu_ngay === tkTuNgay && (k.den_ngay || today) === tkDenNgay)?.id || ''}
+                                                onChange={e => {
+                                                    const chosen = kyList.find(k => String(k.id) === String(e.target.value));
+                                                    if (chosen) {
+                                                        const endD = chosen.den_ngay ? (chosen.den_ngay > maxReportDate ? maxReportDate : chosen.den_ngay) : maxReportDate;
+                                                        setTkTuNgay(chosen.tu_ngay);
+                                                        setTkDenNgay(endD);
+                                                        fetchThongKe(chosen.tu_ngay, endD);
+                                                    }
+                                                }}
+                                                style={{
+                                                    padding: '5px 10px',
+                                                    borderRadius: 8,
+                                                    border: '1.5px solid #93c5fd',
+                                                    background: '#eff6ff',
+                                                    color: '#1e3a8a',
+                                                    fontWeight: 600,
+                                                    fontSize: '0.84rem',
+                                                    cursor: 'pointer',
+                                                }}
+                                                title="Chọn nhanh khoảng ngày theo các Kỳ đã thiết lập"
+                                            >
+                                                <option value="">-- Chọn nhanh theo kỳ --</option>
+                                                {kyList.map(k => (
+                                                    <option key={k.id} value={k.id}>
+                                                        {k.ten_ky} ({formatDateDMY(k.tu_ngay)} → {k.den_ngay ? formatDateDMY(k.den_ngay) : 'Nay'})
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        )}
+
+                                        <button
+                                            type="button"
+                                            className="btn btn-sm btn-outline"
+                                            onClick={() => {
+                                                setTkTuNgay('2026-09-07');
+                                                setTkDenNgay(today);
+                                                fetchThongKe('2026-09-07', today);
+                                            }}
+                                            style={{ fontWeight: 600, borderRadius: 8, padding: '5px 10px', whiteSpace: 'nowrap' }}
+                                        >
+                                            Đến nay ({formatDateDMY(today)})
+                                        </button>
+                                    </div>
+
+                                    {/* Nhóm nút xuất gọn gàng trên 1 hàng */}
+                                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 8, padding: '3px 7px', whiteSpace: 'nowrap' }}>
+                                            <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginRight: 2 }}>Bảng công:</span>
+                                            <button type="button" className="btn btn-sm" onClick={exportThongKeCongExcel} style={{ color: '#059669', backgroundColor: '#ecfdf5', border: '1px solid #6ee7b7', fontWeight: 600, padding: '2px 8px', fontSize: '0.78rem' }} title="Xuất Bảng tính công bán trú (Ăn, Ngủ, GS Bán Trú & Y Tế) ra Excel">
+                                                <i className="fas fa-file-excel" style={{ marginRight: 3 }}></i>Excel
+                                            </button>
+                                            <button type="button" className="btn btn-sm" onClick={exportThongKeCongPDF} disabled={exportingTkCongPdf} style={{ color: '#dc2626', backgroundColor: '#fef2f2', border: '1px solid #fca5a5', fontWeight: 600, padding: '2px 8px', fontSize: '0.78rem' }} title="Xuất Bảng tính công bán trú khung ngang A4 Landscape ra PDF">
+                                                <i className={exportingTkCongPdf ? 'fas fa-spinner fa-spin' : 'fas fa-file-pdf'} style={{ marginRight: 3 }}></i>PDF
+                                            </button>
+                                        </div>
+
+                                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: '#f0fdfa', border: '1px solid #99f6e4', borderRadius: 8, padding: '3px 7px', whiteSpace: 'nowrap' }}>
+                                            <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#0f766e', marginRight: 2 }}><i className="fas fa-briefcase-medical" style={{ marginRight: 3 }}></i>Y tế &amp; TB:</span>
+                                            <button type="button" className="btn btn-sm" onClick={() => exportStandaloneYTe('excel', tkTuNgay, tkDenNgay)} style={{ color: '#0f766e', backgroundColor: '#fff', border: '1px solid #5eead4', fontWeight: 600, padding: '2px 8px', fontSize: '0.78rem' }} title="Xuất Bảng chấm công Công tác Y tế & Thiết bị điện ra Excel">
+                                                Excel
+                                            </button>
+                                            <button type="button" className="btn btn-sm" onClick={() => exportStandaloneYTe('pdf', tkTuNgay, tkDenNgay)} style={{ color: '#be123c', backgroundColor: '#fff', border: '1px solid #fda4af', fontWeight: 600, padding: '2px 8px', fontSize: '0.78rem' }} title="Xuất Bảng chấm công Công tác Y tế & Thiết bị điện ra PDF">
+                                                PDF
+                                            </button>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
 
@@ -4869,235 +4526,6 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                             </div>
                         </div>
                     )}
-                </div>
-            )}
-
-            {/* PANEL TÀI CHÍNH / SỔ THU TIỀN */}
-            {canAccessTaiChinh && activeTab === 'panel-taichinh' && (
-                <div className="bc-main-panel active">
-                    {/* Header bar */}
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                            <div>
-                                <label style={{ fontWeight: 700, fontSize: '0.85rem', color: '#334155', marginRight: 6 }}>
-                                    <i className="fas fa-calendar-alt" style={{ color: '#10b981' }}></i> ĐỢT THANH TOÁN:
-                                </label>
-                                <select
-                                    value={tcDotSelected}
-                                    onChange={e => handleTcDotChange(Number(e.target.value))}
-                                    style={{ padding: '7px 12px', borderRadius: 8, border: '1.5px solid #10b981', fontWeight: 600, color: '#065f46', background: '#fff' }}
-                                >
-                                    {dotThanhToanConfig.map(d => (
-                                        <option key={d.dot} value={d.dot}>
-                                            {d.label} {d.is_khoa ? '🔒 (Đã khóa)' : ''}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-
-                            <div>
-                                <label style={{ fontWeight: 700, fontSize: '0.85rem', color: '#334155', marginRight: 6 }}>
-                                    <i className="fas fa-filter" style={{ color: '#6366f1' }}></i> LỚP:
-                                </label>
-                                <select
-                                    value={tcLopSelected}
-                                    onChange={e => handleTcLopChange(e.target.value)}
-                                    style={{ padding: '7px 12px', borderRadius: 8, border: '1.5px solid #cbd5e1', fontWeight: 600 }}
-                                >
-                                    <option value="">Tất cả các lớp</option>
-                                    {lopList.map(l => <option key={l} value={l}>{l}</option>)}
-                                </select>
-                            </div>
-
-                            <input
-                                type="text"
-                                placeholder="🔍 Tìm tên học sinh..."
-                                value={tcSearch}
-                                onChange={e => setTcSearch(e.target.value)}
-                                style={{ padding: '7px 12px', borderRadius: 8, border: '1.5px solid #cbd5e1', fontSize: '0.88rem', width: 200 }}
-                            />
-                        </div>
-
-                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                            <button
-                                className="btn btn-outline btn-sm"
-                                onClick={syncPhaiThu}
-                                disabled={tcLoading || tcIsKhoa}
-                                title="Đồng bộ số tiền phải thu từ dữ liệu điểm danh thực tế"
-                                style={{ background: '#f8fafc', fontWeight: 600 }}
-                            >
-                                <i className="fas fa-sync-alt"></i> Đồng bộ điểm danh
-                            </button>
-
-                            <button
-                                className={`btn btn-sm ${tcIsKhoa ? 'btn-danger' : 'btn-warning'}`}
-                                onClick={toggleKhoaDot}
-                                disabled={tcLoading}
-                                style={{ fontWeight: 700 }}
-                            >
-                                <i className={`fas ${tcIsKhoa ? 'fa-lock' : 'fa-lock-open'}`}></i> {tcIsKhoa ? 'ĐÃ KHÓA SỔ (Mở khóa)' : 'KHÓA SỔ ĐỢT NÀY'}
-                            </button>
-                        </div>
-                    </div>
-
-                    {/* Lock alert notice */}
-                    {tcChuaChotError && (
-                        <div style={{ background: '#fef2f2', border: '1.5px solid #fecaca', borderRadius: 10, padding: '14px 18px', marginBottom: 16, color: '#991b1b' }}>
-                            <div style={{ fontWeight: 800, fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                                <i className="fas fa-exclamation-triangle" style={{ color: '#dc2626' }}></i>
-                                <span>CHƯA CHỐT ĐIỂM DANH ĐẦY ĐỦ — KHÔNG THỂ TÍNH TIỀN / THU TIỀN HỌC SINH</span>
-                            </div>
-                            <div style={{ fontSize: '0.85rem', whiteSpace: 'pre-line', lineHeight: 1.55, color: '#7f1d1d' }}>
-                                {tcChuaChotError}
-                            </div>
-                            <div style={{ marginTop: 10 }}>
-                                <Link to="/giam-sat-chot" className="btn btn-outline btn-sm" style={{ background: '#fff', borderColor: '#fca5a5', color: '#b91c1c', fontWeight: 700 }}>
-                                    <i className="fas fa-tasks"></i> Đi tới Giám sát chốt điểm danh
-                                </Link>
-                            </div>
-                        </div>
-                    )}
-                    {tcIsKhoa && (
-                        <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '10px 16px', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 10, color: '#991b1b', fontSize: '0.9rem' }}>
-                            <i className="fas fa-lock" style={{ fontSize: '1.1rem' }}></i>
-                            <span><strong>Đợt thanh toán này đã bị khóa sổ kế toán.</strong> Điểm danh và biên lai đã được bảo vệ cố định.</span>
-                        </div>
-                    )}
-
-                    {/* Summary KPI Cards */}
-                    {tcSummary && (
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 20 }}>
-                            <div style={{ background: '#fff', padding: 14, borderRadius: 10, border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-                                <div style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 600, textTransform: 'uppercase' }}>Tổng học sinh</div>
-                                <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#1e293b', marginTop: 4 }}>{tcSummary.tong_hs} HS</div>
-                                <div style={{ fontSize: '0.75rem', color: '#059669', marginTop: 4 }}>
-                                    Đã thu: <strong>{tcSummary.so_hs_da_thu}</strong> / Chưa thu: <strong>{tcSummary.so_hs_chua_thu}</strong>
-                                </div>
-                            </div>
-
-                            <div style={{ background: '#fff', padding: 14, borderRadius: 10, border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-                                <div style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 600, textTransform: 'uppercase' }}>Tổng phải thu</div>
-                                <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#2563eb', marginTop: 4 }}>{tcSummary.tong_phai_thu.toLocaleString('vi-VN')} đ</div>
-                                <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: 4 }}>Theo dữ liệu suất ăn thực tế</div>
-                            </div>
-
-                            <div style={{ background: '#fff', padding: 14, borderRadius: 10, border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-                                <div style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 600, textTransform: 'uppercase' }}>Đã thực thu</div>
-                                <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#16a34a', marginTop: 4 }}>{tcSummary.tong_da_thu.toLocaleString('vi-VN')} đ</div>
-                                <div style={{ fontSize: '0.75rem', color: '#16a34a', marginTop: 4 }}>
-                                    {tcSummary.tong_phai_thu > 0 ? Math.round((tcSummary.tong_da_thu / tcSummary.tong_phai_thu) * 100) : 0}% kế hoạch
-                                </div>
-                            </div>
-
-                            <div style={{ background: '#fff', padding: 14, borderRadius: 10, border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-                                <div style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 600, textTransform: 'uppercase' }}>Miễn giảm &amp; Còn lại</div>
-                                <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#dc2626', marginTop: 4 }}>{tcSummary.tong_con_lai.toLocaleString('vi-VN')} đ</div>
-                                <div style={{ fontSize: '0.75rem', color: '#b45309', marginTop: 4 }}>Miễn giảm: {tcSummary.tong_mien_giam.toLocaleString('vi-VN')} đ</div>
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Table */}
-                    <div style={{ background: '#fff', borderRadius: 10, border: '1px solid #e2e8f0', overflow: 'hidden' }}>
-                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.88rem' }}>
-                            <thead>
-                                <tr style={{ background: '#f8fafc', borderBottom: '1.5px solid #e2e8f0', color: '#475569', fontWeight: 700 }}>
-                                    <th style={{ padding: '10px 12px', textAlign: 'center', width: 45 }}>STT</th>
-                                    <th style={{ padding: '10px 12px', textAlign: 'left' }}>Học sinh</th>
-                                    <th style={{ padding: '10px 12px', textAlign: 'center', width: 70 }}>Lớp</th>
-                                    <th style={{ padding: '10px 12px', textAlign: 'center' }}>Bữa ăn</th>
-                                    <th style={{ padding: '10px 12px', textAlign: 'right' }}>Phải thu</th>
-                                    <th style={{ padding: '10px 12px', textAlign: 'right' }}>Đã thu</th>
-                                    <th style={{ padding: '10px 12px', textAlign: 'right' }}>Miễn giảm</th>
-                                    <th style={{ padding: '10px 12px', textAlign: 'right' }}>Còn nợ</th>
-                                    <th style={{ padding: '10px 12px', textAlign: 'center' }}>Trạng thái</th>
-                                    <th style={{ padding: '10px 12px', textAlign: 'center' }}>Biên lai / Phiếu thu</th>
-                                    <th style={{ padding: '10px 12px', textAlign: 'center', width: 140 }}>Thao tác</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {tcLoading ? (
-                                    <tr>
-                                        <td colSpan={11} style={{ textAlign: 'center', padding: 32, color: '#64748b' }}>
-                                            <i className="fas fa-spinner fa-spin" style={{ fontSize: '1.5rem', color: '#10b981', marginBottom: 8 }}></i>
-                                            <div>Đang tải sổ thu tiền bán trú...</div>
-                                        </td>
-                                    </tr>
-                                ) : tcData.filter(h => !tcSearch || h.ho_ten.toLowerCase().includes(tcSearch.toLowerCase()) || h.lop.toLowerCase().includes(tcSearch.toLowerCase())).length === 0 ? (
-                                    <tr>
-                                        <td colSpan={11} style={{ textAlign: 'center', padding: 32, color: '#94a3b8' }}>
-                                            Không có học sinh nào phù hợp bộ lọc.
-                                        </td>
-                                    </tr>
-                                ) : (
-                                    tcData.filter(h => !tcSearch || h.ho_ten.toLowerCase().includes(tcSearch.toLowerCase()) || h.lop.toLowerCase().includes(tcSearch.toLowerCase())).map((h, idx) => (
-                                        <tr key={h.ma_hs_id} style={{ borderBottom: '1px solid #f1f5f9', background: idx % 2 === 0 ? '#fff' : '#fcfdfd' }}>
-                                            <td style={{ textAlign: 'center', color: '#94a3b8', fontSize: '0.8rem' }}>{idx + 1}</td>
-                                            <td style={{ fontWeight: 600, color: '#1e293b' }}>
-                                                {h.ho_ten}
-                                                {!h.dang_hoc && <span style={{ marginLeft: 6, fontSize: '0.7rem', color: '#dc2626', background: '#fee2e2', padding: '1px 5px', borderRadius: 4 }}>Rút bán trú</span>}
-                                            </td>
-                                            <td style={{ textAlign: 'center', fontWeight: 600 }}>{h.lop}</td>
-                                            <td style={{ textAlign: 'center' }}>
-                                                <span style={{ fontWeight: 600, color: '#047857' }}>{h.so_buoi_an}</span>
-                                                <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}> / {h.tong_buoi_an}</span>
-                                                {h.so_buoi_phep > 0 && <span style={{ marginLeft: 4, fontSize: '0.72rem', color: '#b45309' }}>(-{h.so_buoi_phep}p)</span>}
-                                            </td>
-                                            <td style={{ textAlign: 'right', fontWeight: 600 }}>{h.so_tien_phai_thu.toLocaleString('vi-VN')} đ</td>
-                                            <td style={{ textAlign: 'right', fontWeight: 700, color: '#16a34a' }}>{h.so_tien_da_thu.toLocaleString('vi-VN')} đ</td>
-                                            <td style={{ textAlign: 'right', color: '#b45309' }}>
-                                                {h.so_tien_mien_giam > 0 ? `${h.so_tien_mien_giam.toLocaleString('vi-VN')} đ` : '-'}
-                                            </td>
-                                            <td style={{ textAlign: 'right', fontWeight: 700, color: h.con_lai > 0 ? '#dc2626' : '#16a34a' }}>
-                                                {h.con_lai.toLocaleString('vi-VN')} đ
-                                            </td>
-                                            <td style={{ textAlign: 'center' }}>
-                                                {h.trang_thai === 1 ? (
-                                                    <span style={{ background: '#dcfce7', color: '#15803d', padding: '3px 8px', borderRadius: 6, fontWeight: 700, fontSize: '0.75rem' }}>✓ Đủ</span>
-                                                ) : h.trang_thai === 2 ? (
-                                                    <span style={{ background: '#fef3c7', color: '#b45309', padding: '3px 8px', borderRadius: 6, fontWeight: 700, fontSize: '0.75rem' }}>Một phần</span>
-                                                ) : h.trang_thai === 3 ? (
-                                                    <span style={{ background: '#e0e7ff', color: '#4338ca', padding: '3px 8px', borderRadius: 6, fontWeight: 700, fontSize: '0.75rem' }}>Miễn 100%</span>
-                                                ) : (
-                                                    <span style={{ background: '#fee2e2', color: '#b91c1c', padding: '3px 8px', borderRadius: 6, fontWeight: 700, fontSize: '0.75rem' }}>Chưa thu</span>
-                                                )}
-                                            </td>
-                                            <td style={{ textAlign: 'center', fontSize: '0.78rem', color: '#64748b' }}>
-                                                {h.so_phieu ? (
-                                                    <div>
-                                                        <div style={{ fontWeight: 600, color: '#334155' }}>{h.so_phieu}</div>
-                                                        <div>{h.ngay_thu ? h.ngay_thu.split('-').reverse().join('/') : ''} ({h.hinh_thuc_thu === 'chuyen_khoan' ? 'CK' : 'TM'})</div>
-                                                    </div>
-                                                ) : '-'}
-                                            </td>
-                                            <td style={{ textAlign: 'center' }}>
-                                                <div style={{ display: 'flex', gap: 4, justifyContent: 'center' }}>
-                                                    <button
-                                                        className="btn btn-sm btn-primary"
-                                                        onClick={() => openThuTienModal(h)}
-                                                        disabled={tcIsKhoa}
-                                                        style={{ padding: '3px 8px', fontSize: '0.78rem' }}
-                                                        title="Thu tiền học sinh"
-                                                    >
-                                                        <i className="fas fa-hand-holding-usd"></i> Thu
-                                                    </button>
-                                                    <button
-                                                        className="btn btn-sm btn-outline"
-                                                        onClick={() => openMienGiamModal(h)}
-                                                        disabled={tcIsKhoa}
-                                                        style={{ padding: '3px 8px', fontSize: '0.78rem' }}
-                                                        title="Miễn giảm học sinh"
-                                                    >
-                                                        <i className="fas fa-percent"></i> Giảm
-                                                    </button>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    ))
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
                 </div>
             )}
 
@@ -5388,7 +4816,7 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                                         >
                                             {dotThanhToanConfig.map(d => (
                                                 <option key={d.dot} value={d.dot}>
-                                                    {d.label} {d.is_khoa ? '🔒 (Đã khóa sổ)' : ''}
+                                                    {d.label}
                                                 </option>
                                             ))}
                                         </select>
@@ -6207,144 +5635,6 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
                 </div>
             )}
 
-            {/* ── MODAL THU TIỀN BÁN TRÚ ── */}
-            {showThuTienModal && selectedHsForTc && (
-                <div className="export-modal-overlay">
-                    <div className="export-modal" style={{ maxWidth: 460 }}>
-                        <div className="export-modal-header" style={{ background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)' }}>
-                            <div className="icon" style={{ background: 'rgba(255,255,255,0.2)' }}><i className="fas fa-hand-holding-usd"></i></div>
-                            <div>
-                                <h3 style={{ color: '#fff' }}>Thu tiền bán trú</h3>
-                                <p style={{ color: 'rgba(255,255,255,0.9)' }}>{selectedHsForTc.ho_ten} — Lớp {selectedHsForTc.lop}</p>
-                            </div>
-                        </div>
-                        <div className="export-modal-body" style={{ padding: 20 }}>
-                            <div style={{ background: '#f8fafc', padding: 12, borderRadius: 8, marginBottom: 14, fontSize: '0.88rem' }}>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                                    <span>Tiền phải thu kỳ này:</span>
-                                    <strong>{selectedHsForTc.so_tien_phai_thu.toLocaleString('vi-VN')} đ</strong>
-                                </div>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                                    <span>Đã thu trước đó:</span>
-                                    <strong style={{ color: '#16a34a' }}>{selectedHsForTc.so_tien_da_thu.toLocaleString('vi-VN')} đ</strong>
-                                </div>
-                                {selectedHsForTc.so_tien_mien_giam > 0 && (
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                                        <span>Miễn giảm:</span>
-                                        <strong style={{ color: '#b45309' }}>{selectedHsForTc.so_tien_mien_giam.toLocaleString('vi-VN')} đ</strong>
-                                    </div>
-                                )}
-                                <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid #e2e8f0', paddingTop: 4, marginTop: 4 }}>
-                                    <span>Còn lại:</span>
-                                    <strong style={{ color: '#dc2626' }}>{selectedHsForTc.con_lai.toLocaleString('vi-VN')} đ</strong>
-                                </div>
-                            </div>
-
-                            <div style={{ marginBottom: 14 }}>
-                                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: 6 }}>Số tiền thực thu (VNĐ):</label>
-                                <input
-                                    type="number"
-                                    value={tcAmountInput}
-                                    onChange={e => setTcAmountInput(e.target.value)}
-                                    style={{ width: '100%', padding: '8px 12px', borderRadius: 8, border: '1.5px solid #cbd5e1', fontSize: '1rem', fontWeight: 700 }}
-                                />
-                                <div style={{ marginTop: 4, display: 'flex', gap: 6 }}>
-                                    <button
-                                        type="button"
-                                        className="btn btn-outline btn-sm"
-                                        style={{ fontSize: '0.75rem', padding: '2px 8px' }}
-                                        onClick={() => setTcAmountInput(selectedHsForTc.con_lai > 0 ? selectedHsForTc.con_lai : selectedHsForTc.so_tien_phai_thu)}
-                                    >
-                                        Thu đủ còn lại ({selectedHsForTc.con_lai.toLocaleString('vi-VN')} đ)
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div style={{ marginBottom: 14 }}>
-                                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: 6 }}>Hình thức thanh toán:</label>
-                                <select
-                                    value={tcMethodInput}
-                                    onChange={e => setTcMethodInput(e.target.value)}
-                                    style={{ width: '100%', padding: '8px 12px', borderRadius: 8, border: '1.5px solid #cbd5e1', fontSize: '0.9rem' }}
-                                >
-                                    <option value="tien_mat">💵 Tiền mặt</option>
-                                    <option value="chuyen_khoan">🏦 Chuyển khoản ngân hàng</option>
-                                </select>
-                            </div>
-
-                            <div style={{ marginBottom: 14 }}>
-                                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: 6 }}>Ghi chú phiếu thu:</label>
-                                <input
-                                    type="text"
-                                    placeholder="Ví dụ: Phụ huynh chuyển khoản VCB..."
-                                    value={tcNoteInput}
-                                    onChange={e => setTcNoteInput(e.target.value)}
-                                    style={{ width: '100%', padding: '8px 12px', borderRadius: 8, border: '1.5px solid #cbd5e1', fontSize: '0.88rem' }}
-                                />
-                            </div>
-                        </div>
-                        <div className="export-modal-footer" style={{ padding: '12px 20px', display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                            <button className="btn btn-outline" onClick={() => setShowThuTienModal(false)}>Hủy bỏ</button>
-                            <button className="btn btn-success" onClick={submitThuTien} style={{ fontWeight: 700 }}>
-                                <i className="fas fa-check"></i> Lưu phiếu thu
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* ── MODAL MIỄN GIẢM TIỀN BÁN TRÚ ── */}
-            {showMienGiamModal && selectedHsForTc && (
-                <div className="export-modal-overlay">
-                    <div className="export-modal" style={{ maxWidth: 460 }}>
-                        <div className="export-modal-header" style={{ background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)' }}>
-                            <div className="icon" style={{ background: 'rgba(255,255,255,0.2)' }}><i className="fas fa-percent"></i></div>
-                            <div>
-                                <h3 style={{ color: '#fff' }}>Miễn giảm tiền bán trú</h3>
-                                <p style={{ color: 'rgba(255,255,255,0.9)' }}>{selectedHsForTc.ho_ten} — Lớp {selectedHsForTc.lop}</p>
-                            </div>
-                        </div>
-                        <div className="export-modal-body" style={{ padding: 20 }}>
-                            <div style={{ marginBottom: 14 }}>
-                                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: 6 }}>Số tiền miễn giảm (VNĐ):</label>
-                                <input
-                                    type="number"
-                                    value={tcMienGiamInput}
-                                    onChange={e => setTcMienGiamInput(e.target.value)}
-                                    style={{ width: '100%', padding: '8px 12px', borderRadius: 8, border: '1.5px solid #cbd5e1', fontSize: '1rem', fontWeight: 700 }}
-                                />
-                                <div style={{ marginTop: 4, display: 'flex', gap: 6 }}>
-                                    <button
-                                        type="button"
-                                        className="btn btn-outline btn-sm"
-                                        style={{ fontSize: '0.75rem', padding: '2px 8px' }}
-                                        onClick={() => setTcMienGiamInput(selectedHsForTc.so_tien_phai_thu)}
-                                    >
-                                        Miễn giảm 100% ({selectedHsForTc.so_tien_phai_thu.toLocaleString('vi-VN')} đ)
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div style={{ marginBottom: 14 }}>
-                                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: 6 }}>Lý do miễn giảm:</label>
-                                <input
-                                    type="text"
-                                    placeholder="Ví dụ: Con giáo viên / Hộ nghèo / Hoàn cảnh khó khăn..."
-                                    value={tcLyDoMienGiamInput}
-                                    onChange={e => setTcLyDoMienGiamInput(e.target.value)}
-                                    style={{ width: '100%', padding: '8px 12px', borderRadius: 8, border: '1.5px solid #cbd5e1', fontSize: '0.88rem' }}
-                                />
-                            </div>
-                        </div>
-                        <div className="export-modal-footer" style={{ padding: '12px 20px', display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                            <button className="btn btn-outline" onClick={() => setShowMienGiamModal(false)}>Hủy bỏ</button>
-                            <button className="btn btn-warning" onClick={submitMienGiam} style={{ fontWeight: 700 }}>
-                                <i className="fas fa-check"></i> Lưu miễn giảm
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
             {/* ── MODAL CHỐT KỲ TRỰC GIÁO VIÊN ── */}
             {showChotKyModal && selectedKy && (
                 <div className="export-modal-overlay">

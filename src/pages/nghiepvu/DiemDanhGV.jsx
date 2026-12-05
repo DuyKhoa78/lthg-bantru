@@ -3,6 +3,7 @@ import { Link, Navigate } from 'react-router-dom';
 import api from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
 import { useAlert } from '../../hooks/useAlert.jsx';
+import { exportYTeExcel, exportYTePDF } from '../../utils/yTeExport';
 import '../../styles/admin.css';
 
 // Chuyển YYYY-MM-DD → DD/MM/YYYY
@@ -30,7 +31,7 @@ const todayVN = () => {
 const DOW_NAMES = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
 
 export default function DiemDanhGV() {
-  const { user } = useAuth();
+  const { user, systemStatus } = useAuth();
   const { showAlert, AlertUI } = useAlert();
 
   // Chỉ Admin, Super Admin và Quản lý mới được vào điểm danh GV (Học vụ không được phép)
@@ -39,7 +40,12 @@ export default function DiemDanhGV() {
   const [date, setDate] = useState(todayVN);
   const [loading, setLoading] = useState(true);
   const [records, setRecords] = useState([]);
-  const [filterCa, setFilterCa] = useState('all'); // 'all', '0' (Ăn), '1' (Ngủ)
+  const [specialDutyList, setSpecialDutyList] = useState([]);
+  const [yTeSaving, setYTeSaving] = useState(false);
+  const [yTeExporting, setYTeExporting] = useState(false);
+  const [yTeExportStart, setYTeExportStart] = useState(() => `${todayVN().slice(0, 7)}-01`);
+  const [yTeExportEnd, setYTeExportEnd] = useState(() => todayVN());
+  const [filterCa, setFilterCa] = useState('all'); // 'all', '0' (Ăn), '1' (Ngủ), 'y_te' (Y tế)
   const [filterStatus, setFilterStatus] = useState('all'); // 'all', 'comat', 'vang', 'thay'
   const [searchTerm, setSearchTerm] = useState('');
   
@@ -55,6 +61,10 @@ export default function DiemDanhGV() {
       const res = await api.get(`/api/lichtruc/day/?ngay=${selectedDate}`);
       if (res.data?.ok) {
         setRecords(res.data.records || []);
+        const spList = Array.isArray(res.data.special_duty_attendance)
+          ? res.data.special_duty_attendance
+          : (res.data.y_te_attendance ? [res.data.y_te_attendance] : []);
+        setSpecialDutyList(spList);
       }
     } catch (err) {
       showAlert('Lỗi tải dữ liệu lịch trực: ' + (err.response?.data?.error || err.message), 'danger');
@@ -66,6 +76,18 @@ export default function DiemDanhGV() {
   useEffect(() => {
     if (!isAllowed) return;
     loadDayData(date);
+    if (date && date.length >= 7) {
+      const [yStr, mStr] = date.split('-');
+      const yNum = parseInt(yStr, 10);
+      const mNum = parseInt(mStr, 10);
+      if (yNum && mNum) {
+        const lastD = new Date(yNum, mNum, 0).getDate();
+        const capEnd = `${yStr}-${mStr}-${String(lastD).padStart(2, '0')}`;
+        const today = todayVN();
+        setYTeExportStart(`${yStr}-${mStr}-01`);
+        setYTeExportEnd(capEnd > today && date.slice(0, 7) === today.slice(0, 7) ? today : capEnd);
+      }
+    }
   }, [date, loadDayData, isAllowed]);
 
   // Day label (e.g. Thứ Hai, 14/09/2026)
@@ -122,6 +144,87 @@ export default function DiemDanhGV() {
     }
   };
 
+  // Toggle điểm danh Y tế (Cô Mai Quỳnh Châu) hoặc Thiết bị điện (Thầy Trần Nhật Tân)
+  const handleToggleSpecialDuty = async (targetItem, newCoMat, options = {}) => {
+    if (date > todayVN()) {
+      showAlert('Không thể điểm danh cho ngày chưa đến trong tương lai!', 'warning');
+      return;
+    }
+    const loai = targetItem?.loai_cong_tac === 'thiet_bi' ? 'thiet_bi' : 'y_te';
+    setYTeSaving(true);
+    const prevList = specialDutyList;
+    try {
+      if (!options.clear) {
+        setSpecialDutyList((prev) =>
+          prev.map((sp) =>
+            sp.loai_cong_tac === loai
+              ? { ...sp, exists_in_db: true, co_mat: newCoMat }
+              : sp
+          )
+        );
+      }
+      const res = await api.post('/api/lichtruc/y-te/diem-danh/', {
+        ngay: date,
+        loai_cong_tac: loai,
+        co_mat: newCoMat,
+        clear: Boolean(options.clear),
+      });
+      if (res.data?.ok) {
+        const updated = res.data.item || res.data.y_te_attendance;
+        if (updated) {
+          setSpecialDutyList((prev) =>
+            prev.map((sp) => (sp.loai_cong_tac === loai ? updated : sp))
+          );
+        }
+        showAlert(res.data.message || 'Đã cập nhật điểm danh!', 'success');
+      } else {
+        setSpecialDutyList(prevList);
+        showAlert(res.data?.error || 'Lỗi cập nhật điểm danh', 'danger');
+      }
+    } catch (err) {
+      setSpecialDutyList(prevList);
+      showAlert('Lỗi cập nhật điểm danh: ' + (err.response?.data?.error || err.message), 'danger');
+    } finally {
+      setYTeSaving(false);
+    }
+  };
+
+  // Xuất Bảng chấm công Công tác Y tế và Công tác Thiết bị điện (bố cục giống bảng công GV, không cột Thành tiền)
+  const handleExportYTe = async (format = 'excel') => {
+    if (!yTeExportStart || !yTeExportEnd || yTeExportStart > yTeExportEnd) {
+      showAlert('Vui lòng chọn khoảng ngày hợp lệ (Từ ngày <= Đến ngày)', 'warning');
+      return;
+    }
+    setYTeExporting(true);
+    try {
+      const res = await api.get(`/api/baocao/y-te-chi-tiet/?tu_ngay=${yTeExportStart}&den_ngay=${yTeExportEnd}`);
+      if (!res.data?.ok) {
+        showAlert(res.data?.error || 'Không lấy được dữ liệu công Y tế & Thiết bị điện', 'danger');
+        return;
+      }
+      const args = {
+        tuNgay: yTeExportStart,
+        denNgay: yTeExportEnd,
+        yTeWorkDays: res.data.yTeWorkDays || res.data.workDays || [],
+        yTeList: res.data.yTeList || [],
+        systemStatus,
+        quanLyName: res.data.quan_ly_name || '',
+        keToanName: res.data.ke_toan_name || '',
+        nguoiLap: user?.fullname?.trim() || user?.username || res.data.ke_toan_name || '',
+        nguoiLapRole: (user?.role === 'ke_toan' || user?.is_ke_toan) ? 'KẾ TOÁN' : 'NGƯỜI LẬP BẢNG',
+      };
+      if (format === 'pdf') {
+        exportYTePDF(args);
+      } else {
+        exportYTeExcel(args);
+      }
+    } catch (err) {
+      showAlert('Lỗi xuất bảng chấm công: ' + (err.response?.data?.error || err.message), 'danger');
+    } finally {
+      setYTeExporting(false);
+    }
+  };
+
   // Quick attendance: All present
   const handleMarkAllPresent = async () => {
     if (date > todayVN()) {
@@ -134,12 +237,14 @@ export default function DiemDanhGV() {
         ngay: date,
         xac_nhan_truc: true,
       };
-      if (filterCa !== 'all') {
-        payload.loai_truc = parseInt(filterCa);
+      if (filterCa === 'y_te') {
+        payload.loai_truc = 'y_te';
+      } else if (filterCa !== 'all') {
+        payload.loai_truc = parseInt(filterCa, 10);
       }
       const res = await api.post('/api/lichtruc/diem-danh-all/', payload);
       if (res.data?.ok) {
-        showAlert(`Đã điểm danh Có mặt cho toàn bộ ca trực!`, 'success');
+        showAlert(res.data.message || `Đã điểm danh Có mặt thành công!`, 'success');
         await loadDayData(date, true);
         setConfirmAllOpen(false);
       }
@@ -150,13 +255,35 @@ export default function DiemDanhGV() {
     }
   };
 
+  // Danh sách dòng Y tế & Thiết bị điện hiển thị theo bộ lọc
+  const visibleSpecialRows = useMemo(() => {
+    if (!Array.isArray(specialDutyList) || specialDutyList.length === 0) return [];
+    if (filterCa === '0' || filterCa === '1') return [];
 
+    return specialDutyList.filter((sp) => {
+      const isActiveDay = Boolean(sp.has_boarding || sp.exists_in_db);
+      if (filterCa === 'all' && !isActiveDay) return false;
+
+      const isComat = sp.co_mat !== false;
+      if (filterStatus === 'comat' && !isComat) return false;
+      if (filterStatus === 'vang' && isComat) return false;
+      if (filterStatus === 'thay') return false;
+
+      if (searchTerm.trim()) {
+        const term = searchTerm.toLowerCase().trim();
+        const hay = `${sp.ho_ten || ''} ${sp.nhiem_vu_label || ''} ${sp.loai_cong_tac === 'thiet_bi' ? 'thiet bi dien' : 'y te cham soc'}`.toLowerCase();
+        if (!hay.includes(term)) return false;
+      }
+      return true;
+    });
+  }, [specialDutyList, filterCa, filterStatus, searchTerm]);
 
   // Filtered records
   const filteredRecords = useMemo(() => {
+    if (filterCa === 'y_te') return [];
     return records.filter(r => {
       // Filter ca (Ăn / Ngủ)
-      if (filterCa !== 'all' && r.loai_truc !== parseInt(filterCa)) {
+      if (filterCa !== 'all' && r.loai_truc !== parseInt(filterCa, 10)) {
         return false;
       }
 
@@ -184,12 +311,15 @@ export default function DiemDanhGV() {
 
   // KPI calculations
   const stats = useMemo(() => {
-    const total = records.length;
-    const comat = records.filter(r => r.xac_nhan_truc !== false).length;
-    const vang = records.filter(r => r.xac_nhan_truc === false).length;
+    const activeSpecial = (specialDutyList || []).filter(sp => sp.has_boarding || sp.exists_in_db);
+    const spComat = activeSpecial.filter(sp => sp.co_mat !== false).length;
+    const spVang = activeSpecial.filter(sp => sp.co_mat === false).length;
+    const total = records.length + activeSpecial.length;
+    const comat = records.filter(r => r.xac_nhan_truc !== false).length + spComat;
+    const vang = records.filter(r => r.xac_nhan_truc === false).length + spVang;
     const thay = records.filter(r => Boolean(r.ma_gv_truc_thay_id || (r.ten_gv_truc_thay && r.ten_gv_truc_thay.trim()))).length;
     return { total, comat, vang, thay };
-  }, [records]);
+  }, [records, specialDutyList]);
 
 
 
@@ -234,7 +364,7 @@ export default function DiemDanhGV() {
           <button
             className="btn btn-primary"
             onClick={() => setConfirmAllOpen(true)}
-            disabled={loading || records.length === 0 || isFutureDate}
+            disabled={loading || (filterCa !== 'y_te' && records.length === 0) || isFutureDate}
             title={isFutureDate ? "Không thể điểm danh ngày chưa đến" : ""}
             style={{
               display: 'flex',
@@ -468,6 +598,27 @@ export default function DiemDanhGV() {
             <i className="fas fa-bed"></i>
             Ca Ngủ
           </button>
+          <button
+            onClick={() => setFilterCa('y_te')}
+            style={{
+              border: 'none',
+              padding: '6px 14px',
+              borderRadius: 8,
+              fontSize: '0.85rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              background: filterCa === 'y_te' ? '#fff' : 'transparent',
+              color: filterCa === 'y_te' ? '#0f766e' : '#64748b',
+              boxShadow: filterCa === 'y_te' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+              transition: 'all 0.15s ease',
+            }}
+          >
+            <i className="fas fa-briefcase-medical"></i>
+            Y tế &amp; Thiết bị
+          </button>
         </div>
 
         {/* Trạng thái filter buttons */}
@@ -504,6 +655,94 @@ export default function DiemDanhGV() {
         </div>
       </div>
 
+      {/* ─── THANH CÔNG CỤ XUẤT TÍNH CÔNG Y TẾ & LINK KẾ TOÁN (Khi chọn tab Y tế) ─── */}
+      {filterCa === 'y_te' && (
+        <div
+          style={{
+            background: 'linear-gradient(135deg, #f0fdfa 0%, #ffffff 100%)',
+            borderRadius: 12,
+            border: '1px solid #99f6e4',
+            padding: '14px 18px',
+            marginBottom: 16,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 12,
+          }}
+        >
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, color: '#0f766e', fontSize: '0.95rem' }}>
+              <i className="fas fa-notes-medical"></i>
+              <span>Công tác Y tế (Cô Mai Quỳnh Châu — 70k) &amp; Công tác Thiết bị điện (Thầy Trần Nhật Tân — 100k)</span>
+            </div>
+            <div style={{ fontSize: '0.8rem', color: '#475569', marginTop: 3 }}>
+              Tách riêng với nhiệm vụ trực phòng / giám sát; dữ liệu CSDL tự động đồng bộ sang cột <strong>Y tế (70k)</strong> và <strong>Trực thiết bị (100k)</strong> trong Thống kê chi trả.
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <input
+              type="date"
+              className="form-control"
+              value={yTeExportStart}
+              onChange={(e) => setYTeExportStart(e.target.value)}
+              style={{ height: 34, fontSize: '0.82rem', width: 140 }}
+              title="Từ ngày xuất công Y tế"
+            />
+            <span style={{ color: '#64748b', fontWeight: 600 }}>→</span>
+            <input
+              type="date"
+              className="form-control"
+              value={yTeExportEnd}
+              onChange={(e) => setYTeExportEnd(e.target.value)}
+              style={{ height: 34, fontSize: '0.82rem', width: 140 }}
+              title="Đến ngày xuất công Y tế"
+            />
+            <button
+              type="button"
+              onClick={() => handleExportYTe('excel')}
+              disabled={yTeExporting}
+              className="btn btn-sm"
+              style={{
+                background: '#059669',
+                color: '#fff',
+                border: 'none',
+                fontWeight: 600,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                height: 34,
+                padding: '0 12px',
+              }}
+            >
+              <i className={`fas ${yTeExporting ? 'fa-spinner fa-spin' : 'fa-file-excel'}`}></i>
+              Xuất công Y tế (Excel)
+            </button>
+            <button
+              type="button"
+              onClick={() => handleExportYTe('pdf')}
+              disabled={yTeExporting}
+              className="btn btn-sm"
+              style={{
+                background: '#dc2626',
+                color: '#fff',
+                border: 'none',
+                fontWeight: 600,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                height: 34,
+                padding: '0 12px',
+              }}
+            >
+              <i className={`fas ${yTeExporting ? 'fa-spinner fa-spin' : 'fa-file-pdf'}`}></i>
+              Xuất công Y tế (PDF)
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* ─── DUTY LIST TABLE / CARDS ─── */}
       <div style={{ background: '#fff', borderRadius: 12, border: '1px solid #e2e8f0', boxShadow: '0 1px 4px rgba(0,0,0,0.05)', overflow: 'hidden' }}>
         {loading ? (
@@ -511,7 +750,7 @@ export default function DiemDanhGV() {
             <i className="fas fa-spinner fa-spin" style={{ fontSize: '1.8rem', color: 'var(--primary)', marginBottom: 12 }}></i>
             <div style={{ fontWeight: 600 }}>Đang tải lịch trực ngày {fmtDate(date)}...</div>
           </div>
-        ) : filteredRecords.length === 0 ? (
+        ) : (filteredRecords.length === 0 && visibleSpecialRows.length === 0) ? (
           <div style={{ textAlign: 'center', padding: '60px 20px', color: '#94a3b8' }}>
             <i className="fas fa-calendar-times" style={{ fontSize: '2.5rem', marginBottom: 12, color: '#cbd5e1' }}></i>
             <div style={{ fontSize: '1rem', fontWeight: 600, color: '#64748b' }}>Không có ca trực nào phù hợp</div>
@@ -539,6 +778,176 @@ export default function DiemDanhGV() {
                 </tr>
               </thead>
               <tbody>
+                {visibleSpecialRows.map((sp) => {
+                  const isTb = sp.loai_cong_tac === 'thiet_bi';
+                  const isComat = sp.co_mat !== false;
+                  const isNonBoardingEmpty = !sp.has_boarding && !sp.exists_in_db;
+                  const accent = isTb ? '#0369a1' : '#0f766e';
+                  const badgeBg = isTb ? '#e0f2fe' : '#ccfbf1';
+                  const badgeBorder = isTb ? '#bae6fd' : '#99f6e4';
+                  return (
+                    <tr
+                      key={`special-${sp.loai_cong_tac}`}
+                      style={{
+                        borderBottom: `1px solid ${badgeBg}`,
+                        background: isNonBoardingEmpty
+                          ? '#f8fafc'
+                          : (isComat ? (isTb ? '#f0f9ff' : '#f0fdfa') : '#fef2f240'),
+                        transition: 'background 0.15s ease',
+                      }}
+                    >
+                      <td style={{ padding: '14px 16px', verticalAlign: 'middle' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <span style={{
+                            width: 32,
+                            height: 32,
+                            borderRadius: 8,
+                            background: badgeBg,
+                            color: accent,
+                            display: 'grid',
+                            placeItems: 'center',
+                            fontWeight: 800,
+                            fontSize: '0.85rem',
+                          }}>
+                            <i className={`fas ${isTb ? 'fa-bolt' : 'fa-briefcase-medical'}`}></i>
+                          </span>
+                          <span style={{ fontWeight: 800, fontSize: '0.88rem', color: accent }}>
+                            {isTb ? 'THIẾT BỊ' : 'Y TẾ'}
+                          </span>
+                        </div>
+                      </td>
+                      <td style={{ padding: '14px 16px', verticalAlign: 'middle' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                          <span
+                            style={{
+                              alignSelf: 'flex-start',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 5,
+                              padding: '2px 8px',
+                              borderRadius: 4,
+                              fontSize: '0.72rem',
+                              fontWeight: 700,
+                              background: badgeBg,
+                              color: accent,
+                              border: `1px solid ${badgeBorder}`,
+                            }}
+                          >
+                            <i className={`fas ${isTb ? 'fa-bolt' : 'fa-briefcase-medical'}`}></i>
+                            {isTb ? 'Thiết bị điện (100k/ngày)' : 'Công tác Y tế (70k/ngày)'}
+                          </span>
+                          <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'flex', alignItems: 'center', gap: 5 }}>
+                            <i className="fas fa-database" style={{ color: accent }}></i>
+                            {isTb ? 'Đồng bộ cột Trực thiết bị' : 'Đồng bộ cột Y tế • Tách GS'}
+                          </span>
+                        </div>
+                      </td>
+                      <td style={{ padding: '14px 16px', verticalAlign: 'middle' }}>
+                        <div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            <span style={{ fontWeight: 800, fontSize: '0.96rem', color: '#0f172a' }}>
+                              {sp.ho_ten}
+                            </span>
+                            <span
+                              style={{
+                                fontSize: '0.68rem',
+                                fontWeight: 700,
+                                padding: '2px 7px',
+                                borderRadius: 4,
+                                background: isNonBoardingEmpty
+                                  ? '#e2e8f0'
+                                  : (sp.exists_in_db ? '#d1fae5' : '#e0f2fe'),
+                                color: isNonBoardingEmpty
+                                  ? '#475569'
+                                  : (sp.exists_in_db ? '#065f46' : '#0369a1'),
+                              }}
+                            >
+                              {isNonBoardingEmpty
+                                ? 'Chưa có lịch bán trú ngày này'
+                                : (sp.exists_in_db ? 'Đã chấm công' : 'Mặc định theo ngày bán trú')}
+                            </span>
+                          </div>
+                          <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: 2 }}>
+                            {isTb ? 'Trực thiết bị điện, điều chỉnh máy lạnh hàng ngày' : 'Chăm sóc Y tế bán trú'}
+                          </div>
+                        </div>
+                      </td>
+                      <td style={{ padding: '14px 16px', verticalAlign: 'middle', textAlign: 'center' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+                          <div style={{ display: 'inline-flex', gap: 6, background: '#f1f5f9', padding: 4, borderRadius: 8 }}>
+                            <button
+                              onClick={() => handleToggleSpecialDuty(sp, true)}
+                              disabled={isFutureDate || yTeSaving}
+                              title={isFutureDate ? "Không thể điểm danh ngày chưa đến" : "Xác nhận Có mặt"}
+                              style={{
+                                border: 'none',
+                                padding: '6px 14px',
+                                borderRadius: 6,
+                                fontSize: '0.8rem',
+                                fontWeight: 700,
+                                cursor: isFutureDate ? 'not-allowed' : 'pointer',
+                                opacity: isFutureDate ? 0.5 : 1,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 6,
+                                background: (!isNonBoardingEmpty && isComat) ? (isTb ? '#0284c7' : '#0d9488') : 'transparent',
+                                color: (!isNonBoardingEmpty && isComat) ? '#ffffff' : '#64748b',
+                                boxShadow: (!isNonBoardingEmpty && isComat) ? '0 1px 4px rgba(13,148,136,0.35)' : 'none',
+                                transition: 'all 0.15s ease',
+                              }}
+                            >
+                              <i className="fas fa-check-circle"></i>
+                              Có mặt
+                            </button>
+                            <button
+                              onClick={() => handleToggleSpecialDuty(sp, false)}
+                              disabled={isFutureDate || yTeSaving}
+                              title={isFutureDate ? "Không thể điểm danh ngày chưa đến" : "Đánh dấu Vắng"}
+                              style={{
+                                border: 'none',
+                                padding: '6px 14px',
+                                borderRadius: 6,
+                                fontSize: '0.8rem',
+                                fontWeight: 700,
+                                cursor: isFutureDate ? 'not-allowed' : 'pointer',
+                                opacity: isFutureDate ? 0.5 : 1,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 6,
+                                background: (!isNonBoardingEmpty && !isComat) ? '#dc2626' : 'transparent',
+                                color: (!isNonBoardingEmpty && !isComat) ? '#ffffff' : '#64748b',
+                                boxShadow: (!isNonBoardingEmpty && !isComat) ? '0 1px 4px rgba(220,38,38,0.35)' : 'none',
+                                transition: 'all 0.15s ease',
+                              }}
+                            >
+                              <i className="fas fa-times-circle"></i>
+                              Vắng
+                            </button>
+                          </div>
+                          {!sp.has_boarding && sp.exists_in_db && !isFutureDate && (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleSpecialDuty(sp, false, { clear: true })}
+                              disabled={yTeSaving}
+                              title="Xóa ghi nhận thủ công cho ngày không bán trú"
+                              style={{
+                                border: '1px solid #cbd5e1',
+                                background: '#fff',
+                                color: '#64748b',
+                                borderRadius: 6,
+                                padding: '5px 8px',
+                                fontSize: '0.74rem',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              Hủy
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
                 {filteredRecords.map((item) => {
                   const isCaAn = item.loai_truc === 0;
                   const isDiemDanh = item.nhiem_vu === 0;
@@ -774,7 +1183,7 @@ export default function DiemDanhGV() {
             <div className="modal-body">
               <p style={{ margin: 0, color: '#334155' }}>
                 Bạn có chắc chắn muốn điểm danh <strong>Có mặt</strong> cho toàn bộ giáo viên trực{' '}
-                {filterCa === 'all' ? 'tất cả các ca' : (filterCa === '0' ? 'Ca Ăn' : 'Ca Ngủ')} trong ngày{' '}
+                {filterCa === 'all' ? 'tất cả các ca' : (filterCa === '0' ? 'Ca Ăn' : (filterCa === '1' ? 'Ca Ngủ' : 'Y tế & Thiết bị điện (Cô Châu, Thầy Tân)'))} trong ngày{' '}
                 <strong>{fmtDate(date)}</strong>?
               </p>
             </div>

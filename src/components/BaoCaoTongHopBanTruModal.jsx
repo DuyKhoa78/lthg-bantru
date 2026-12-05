@@ -5,6 +5,7 @@ import { jsPDF } from 'jspdf';
 import { docSoThanhChu, formatDateDMY, getSortNames, removeAccents } from '../utils/stringUtils';
 import { resolveSchoolInfo } from '../utils/schoolInfo';
 import { computeGsBanTruFromDates } from '../utils/gsBanTru';
+import { buildYTeFallbackData, exportYTeExcel, exportYTePDF } from '../utils/yTeExport';
 import { useAuth } from '../hooks/useAuth';
 import api from '../services/api';
 import './BaoCaoTongHopBanTruModal.css';
@@ -28,37 +29,36 @@ const sortGvByName = (list) => {
 
 
 
-// ── Dữ liệu nhân sự bán trú cơ sở (Công ăn và Trực ngủ sẽ được tự động tính trực tiếp từ CSDL) ──
+// ── Danh bạ nhân sự bán trú cơ sở (mọi số tiền lấy trực tiếp từ CSDL Kế toán & Chấm công, không gán cứng) ──
 const RAW_CB_GV_NV = [
-  { id: 1, ho_ten: 'Trần Bá Lâm', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 700000, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '0397854806', ghi_chu: '' },
-  { id: 2, ho_ten: 'Trần Nhật Tân', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 1600000, gs_an: 0, gs_ban_tru: 0, so_tk: '060146415418', ghi_chu: '' },
+  { id: 1, ho_ten: 'Trần Bá Lâm', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '0397854806', ghi_chu: '' },
+  { id: 2, ho_ten: 'Trần Nhật Tân', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '060146415418', ghi_chu: '' },
   { id: 3, ho_ten: 'Phan Thanh Nhật', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '0931158262', ghi_chu: '' },
-  { id: 4, ho_ten: 'Bùi Thanh Toàn', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 1600000, gs_ban_tru: 0, so_tk: '050128831239', ghi_chu: '' },
+  { id: 4, ho_ten: 'Bùi Thanh Toàn', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '050128831239', ghi_chu: '' },
   { id: 5, ho_ten: 'Lê Hoàng Hà', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '0908345603', ghi_chu: '' },
-  { id: 7, ho_ten: 'Đỗ Văn Thương', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 1600000, gs_ban_tru: 0, so_tk: '0342184452', ghi_chu: '' },
-  { id: 8, ho_ten: 'Đỗ Ngọc Bích Vân', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 1600000, gs_ban_tru: 0, so_tk: '060297153784', ghi_chu: '' },
+  { id: 7, ho_ten: 'Đỗ Văn Thương', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '0342184452', ghi_chu: '' },
+  { id: 8, ho_ten: 'Đỗ Ngọc Bích Vân', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '060297153784', ghi_chu: '' },
   { id: 9, ho_ten: 'Đặng Thị Yến', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '060146446712', ghi_chu: '' },
-  { id: 10, ho_ten: 'Phạm Thị Thanh Hà', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 800000, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '0903832423', ghi_chu: '' },
+  { id: 10, ho_ten: 'Phạm Thị Thanh Hà', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '0903832423', ghi_chu: '' },
   { id: 11, ho_ten: 'Đào Thị Cẩm Hạnh', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '060146399773', ghi_chu: '' },
-  { id: 12, ho_ten: 'Trần Nhật Thiên Thanh', truc_phong: 0, vs_bv: 2000000, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 1000000, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '060310096671', ghi_chu: '' },
+  { id: 12, ho_ten: 'Trần Nhật Thiên Thanh', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '060310096671', ghi_chu: '' },
   { id: 13, ho_ten: 'Trần Thị Kim Thoại', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '0388706578', ghi_chu: '' },
-  { id: 14, ho_ten: 'Đinh Thị Tuyết Lan', truc_phong: 0, vs_bv: 2000000, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '060253956685', ghi_chu: '' },
+  { id: 14, ho_ten: 'Đinh Thị Tuyết Lan', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '060253956685', ghi_chu: '' },
   { id: 15, ho_ten: 'Mai Thị Tường Vi', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '0935595079', ghi_chu: '' },
-  { id: 16, ho_ten: 'Lê Thị Huyền Nhung', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 1400000, gs_ban_tru: 0, so_tk: '0586613647', ghi_chu: '' },
+  { id: 16, ho_ten: 'Lê Thị Huyền Nhung', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '0586613647', ghi_chu: '' },
   { id: 17, ho_ten: 'Cao Thị Mai Huệ', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '060275595589', ghi_chu: '' },
   { id: 18, ho_ten: 'Bùi Phùng Đức Anh', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '060183474475', ghi_chu: '' },
   { id: 19, ho_ten: 'Hoàng Thanh Thủy', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '0387574502', ghi_chu: '' },
-  { id: 20, ho_ten: 'Trần Thị Hồng Cẩm', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 500000, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '060325382506', ghi_chu: '' },
+  { id: 20, ho_ten: 'Trần Thị Hồng Cẩm', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '060325382506', ghi_chu: '' },
   { id: 21, ho_ten: 'Vũ Quốc Phong', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '123698898888', ghi_chu: '' },
   { id: 22, ho_ten: 'Huỳnh Đức Vịnh', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '0909930164', ghi_chu: '' },
-  { id: 24, ho_ten: 'Lý Công Thành', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 1300000, gs_ban_tru: 0, so_tk: '060326149384', ghi_chu: '' },
-  { id: 25, ho_ten: 'Nguyễn Thị Nhung', truc_phong: 0, vs_bv: 2000000, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '060962014341', ghi_chu: '' },
+  { id: 24, ho_ten: 'Lý Công Thành', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '060326149384', ghi_chu: '' },
+  { id: 25, ho_ten: 'Nguyễn Thị Nhung', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '060962014341', ghi_chu: '' },
   { id: 26, ho_ten: 'Nguyễn Ngọc Cầm', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '06014646453', ghi_chu: '' },
-  { id: 27, ho_ten: 'Mai Quỳnh Châu', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 1600000, gs_ban_tru: 0, so_tk: '060326378898', ghi_chu: '' },
+  { id: 27, ho_ten: 'Mai Quỳnh Châu', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '060326378898', ghi_chu: '' },
   { id: 28, ho_ten: 'Huỳnh Duy Khoa', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '060818237416', ghi_chu: '' },
   { id: 29, ho_ten: 'Bùi Xuân Kim Sa', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '', ghi_chu: '' },
-  { id: 30, ho_ten: 'Hồ Quang Thịnh', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '', ghi_chu: '' },
-  { id: 31, ho_ten: 'Trần Thị Khánh Huyền', truc_phong: 1620000, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_an: 0, gs_ban_tru: 0, so_tk: '060146437508', ghi_chu: '' },
+  { id: 30, ho_ten: 'Hồ Quang Thịnh', truc_phong: 0, vs_bv: 0, tiep_nhan_vd: 0, y_te: 0, bt_an: 0, cap_nhat_tt: 0, thiet_bi: 0, gs_ban_tru: 0, gs_an: 0, so_tk: '', ghi_chu: '' },
 ];
 
 const INITIAL_CB_GV_NV = sortGvByName(RAW_CB_GV_NV);
@@ -77,7 +77,7 @@ export default function BaoCaoTongHopBanTruModal({
   const effectiveSignerTitle = schoolInfo.chucVuKyUpper;
   const effectiveSignerTitleCase = schoolInfo.chucVuKy;
   const effectiveSignerName = schoolInfo.isNewPeriod ? schoolInfo.nguoiKy : (quanLyName || schoolInfo.nguoiKy);
-  const [activeSubTab, setActiveSubTab] = useState('tong_hop'); // 'tong_hop' | 'tinh_cong_an' | 'tinh_cong_ngu' | 'tinh_cong_gs'
+  const [activeSubTab, setActiveSubTab] = useState('tong_hop'); // 'tong_hop' | 'tinh_cong_an' | 'tinh_cong_ngu' | 'tinh_cong_gs' | 'tinh_cong_y_te'
   const [tableData, setTableData] = useState(() => sortGvByName(INITIAL_CB_GV_NV));
   const [donGiaAn, setDonGiaAn] = useState(100000);
   const [donGiaYTe, setDonGiaYTe] = useState(70000);
@@ -116,11 +116,17 @@ export default function BaoCaoTongHopBanTruModal({
           setDonGiaGsBanTru(res.data.don_gia_gs_ban_tru);
         }
 
-        // Tính tiền Y tế = số ngày/buổi bán trú x 70.000đ
+        // Tính tiền Y tế (Cô Châu) & Thiết bị điện (Thầy Tân) lấy trực tiếp từ bảng điểm danh Y tế & Thiết bị CSDL
         const workDays = res.data?.workDays || [];
         const soNgay = workDays.length;
         const currentDonGiaYTe = res.data?.don_gia_y_te || 70000;
-        const tienYTe = soNgay * currentDonGiaYTe;
+        const currentDonGiaThietBi = res.data?.don_gia_thiet_bi || 100000;
+        const tienYTe = res.data?.totalMoneyYTe !== undefined
+          ? res.data.totalMoneyYTe
+          : (soNgay * currentDonGiaYTe);
+        const tienThietBi = res.data?.totalMoneyThietBi !== undefined
+          ? res.data.totalMoneyThietBi
+          : (soNgay * currentDonGiaThietBi);
 
         // Tính tiền Giám sát bán trú theo thứ thực tế trong tháng (ĐG 250.000đ/ngày):
         // - Vũ Quốc Phong: Thứ 2, Thứ 3
@@ -185,22 +191,20 @@ export default function BaoCaoTongHopBanTruModal({
               }
             }
 
-            const isPhamThiThanhHa = clean.includes('thanh ha');
-            const isHongCam = clean.includes('hong cam');
             const isVuQuocPhong = clean.includes('quoc phong');
             const isHuynhDucVinh = clean.includes('duc vinh');
 
             return {
               ...row,
-              tiep_nhan_vd: (row.tiep_nhan_vd !== undefined && row.tiep_nhan_vd !== null && row.tiep_nhan_vd !== 0) ? row.tiep_nhan_vd : (isPhamThiThanhHa ? 800000 : (row.tiep_nhan_vd || 0)),
-              cap_nhat_tt: (row.cap_nhat_tt !== undefined && row.cap_nhat_tt !== null && row.cap_nhat_tt !== 0) ? row.cap_nhat_tt : (isHongCam ? 500000 : (row.cap_nhat_tt || 0)),
+              tiep_nhan_vd: row.tiep_nhan_vd || 0,
+              cap_nhat_tt: row.cap_nhat_tt || 0,
               gs_ban_tru: isVuQuocPhong
                 ? tienGsBanTruPhong
                 : (isHuynhDucVinh ? tienGsBanTruVinh : (row.gs_ban_tru || 0)),
               gs_ban_tru_so_ngay: isVuQuocPhong
                 ? soNgayPhong
                 : (isHuynhDucVinh ? soNgayVinh : (row.gs_ban_tru_so_ngay || 0)),
-              thiet_bi: clean.includes('nhat tan') ? 1600000 : (row.thiet_bi || 0),
+              thiet_bi: clean.includes('nhat tan') ? tienThietBi : (row.thiet_bi || 0),
               bt_an: rowBtAn,
               gs_an: rowGsAn,
               truc_phong: nguInfo ? nguInfo.thanh_tien_ngu : (row.truc_phong || 0),
@@ -220,8 +224,6 @@ export default function BaoCaoTongHopBanTruModal({
               const id = anInfo?.id || nguInfo?.id || Date.now();
               const soTk = anInfo?.so_tk || nguInfo?.so_tai_khoan || '';
               const isMaiQuynhChau = clean.includes('mai quynh chau') || clean.includes('quynh chau');
-              const isPhamThiThanhHa = clean.includes('thanh ha');
-              const isHongCam = clean.includes('hong cam');
               const isVuQuocPhong = clean.includes('quoc phong');
               const isHuynhDucVinh = clean.includes('duc vinh');
               const nv = anInfo ? anInfo.nhiem_vu : (isMaiQuynhChau ? 1 : 0);
@@ -236,11 +238,11 @@ export default function BaoCaoTongHopBanTruModal({
                 ho_ten: hoTen,
                 truc_phong: nguInfo ? nguInfo.thanh_tien_ngu : 0,
                 vs_bv: 0,
-                tiep_nhan_vd: isPhamThiThanhHa ? 800000 : 0,
+                tiep_nhan_vd: 0,
                 y_te: isMaiQuynhChau ? tienYTe : 0,
                 bt_an: rowBtAn,
-                cap_nhat_tt: isHongCam ? 500000 : 0,
-                thiet_bi: clean.includes('nhat tan') ? 1600000 : 0,
+                cap_nhat_tt: 0,
+                thiet_bi: clean.includes('nhat tan') ? tienThietBi : 0,
                 gs_an: rowGsAn,
                 gs_ban_tru: isVuQuocPhong ? tienGsBanTruPhong : (isHuynhDucVinh ? tienGsBanTruVinh : 0),
                 gs_ban_tru_so_ngay: isVuQuocPhong ? soNgayPhong : (isHuynhDucVinh ? soNgayVinh : 0),
@@ -1209,6 +1211,54 @@ export default function BaoCaoTongHopBanTruModal({
 
   const gsBanTruViewData = getGsBanTruTableData();
 
+  // ── 8. Dữ liệu & Xuất PDF / Excel Bảng Chấm Công Công tác Y tế & Công tác Thiết bị điện ──
+  const getYTeTableData = () => {
+    const fallback = buildYTeFallbackData(
+      congAnData?.workDays || [],
+      congAnData?.don_gia_y_te || donGiaYTe || 70000,
+      congAnData?.don_gia_thiet_bi || 100000
+    );
+    const workDays = Array.isArray(congAnData?.yTeWorkDays) && congAnData.yTeWorkDays.length > 0
+      ? congAnData.yTeWorkDays
+      : fallback.yTeWorkDays;
+    const yTeList = Array.isArray(congAnData?.yTeList)
+      ? congAnData.yTeList
+      : fallback.yTeList;
+    const dailyTotalsYTe = Array.isArray(congAnData?.dailyTotalsYTe) && congAnData.dailyTotalsYTe.length === workDays.length
+      ? congAnData.dailyTotalsYTe
+      : workDays.map((wd) => yTeList.filter((g) => (g.ngay_y_te || []).includes(wd.dateStr)).length);
+    const totalDaysCombined = congAnData?.totalDaysCombined ?? yTeList.reduce((s, g) => s + (g.so_ca || 0), 0);
+    return { workDays, yTeList, dailyTotalsYTe, totalDaysCombined };
+  };
+
+  const yTeViewData = getYTeTableData();
+
+  const handleExportCongYTePDF = () => {
+    exportYTePDF({
+      tuNgay,
+      denNgay,
+      yTeWorkDays: yTeViewData.workDays,
+      yTeList: yTeViewData.yTeList,
+      systemStatus,
+      quanLyName,
+      nguoiLap: keToanName || 'Trần Thị Hồng Cẩm',
+      nguoiLapRole: 'Người lập',
+    });
+  };
+
+  const handleExportCongYTeExcel = () => {
+    exportYTeExcel({
+      tuNgay,
+      denNgay,
+      yTeWorkDays: yTeViewData.workDays,
+      yTeList: yTeViewData.yTeList,
+      systemStatus,
+      quanLyName,
+      keToanName: keToanName || 'Trần Thị Hồng Cẩm',
+      nguoiLap: keToanName || 'Trần Thị Hồng Cẩm',
+    });
+  };
+
   if (!isOpen) return null;
 
   return (
@@ -1250,6 +1300,13 @@ export default function BaoCaoTongHopBanTruModal({
           >
             <i className="fas fa-user-shield"></i>
             4. Bảng Tính Công GS Bán Trú (ĐG {donGiaGsBanTru ? `${donGiaGsBanTru / 1000}k` : '250k'})
+          </button>
+          <button
+            className={`bcth-tab-btn ${activeSubTab === 'tinh_cong_y_te' ? 'active' : ''}`}
+            onClick={() => setActiveSubTab('tinh_cong_y_te')}
+          >
+            <i className="fas fa-briefcase-medical"></i>
+            5. Chấm Công Y Tế &amp; Thiết Bị Điện
           </button>
         </div>
 
@@ -1339,7 +1396,7 @@ export default function BaoCaoTongHopBanTruModal({
                       </th>
                       <th className="bcth-cell-green" title="Phụ cấp trực vệ sinh và bảo vệ">Trực vệ sinh và bảo vệ</th>
                       <th className="bcth-cell-green" title="Nhắn tin, tiếp nhận và vệ sinh vật dụng">Tiếp nhận và VS vật dụng</th>
-                      <th title={`Tự động tính: ${(donGiaYTe || 70000).toLocaleString('vi-VN')}đ × Số buổi bán trú`}>
+                      <th title={`Tự động tính từ CSDL Điểm danh Y tế: ${(donGiaYTe || 70000).toLocaleString('vi-VN')}đ × Số ngày có mặt`}>
                         Y tế<br /><small>(ĐG {(donGiaYTe || 70000).toLocaleString('vi-VN')}đ)</small>
                       </th>
                       <th title="Tự động tính: Số ca ăn × 100.000đ">
@@ -1848,6 +1905,123 @@ export default function BaoCaoTongHopBanTruModal({
                             </td>
                             <td className="right" style={{ color: '#b91c1c', fontWeight: 'bold' }}>
                               {gsBanTruViewData.totalMoneyGs.toLocaleString('vi-VN')}
+                            </td>
+                          </tr>
+                        </>
+                      )}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ─── TAB 5: BẢNG CHẤM CÔNG CÔNG TÁC Y TẾ VÀ CÔNG TÁC THIẾT BỊ ĐIỆN ─── */}
+          {activeSubTab === 'tinh_cong_y_te' && (
+            <div>
+              <div className="bcth-toolbar">
+                <div className="bcth-toolbar-left">
+                  <span><strong>Bảng Chấm Công Công tác Y tế &amp; Công tác Thiết bị điện</strong></span>
+                  <span>|</span>
+                  {loadingCongAn ? (
+                    <span style={{ color: '#0284c7', fontWeight: 600 }}>
+                      <i className="fas fa-spinner fa-spin"></i> Đang tải từ CSDL...
+                    </span>
+                  ) : congAnError ? (
+                    <span style={{ color: '#ef4444', fontWeight: 600 }}>
+                      <i className="fas fa-exclamation-triangle"></i> {congAnError}
+                    </span>
+                  ) : (
+                    <span style={{ color: '#0f766e', fontWeight: 600 }}>
+                      <i className="fas fa-notes-medical"></i> Dữ liệu CSDL ({yTeViewData.yTeList.length} nhân sự, {yTeViewData.totalDaysCombined} công)
+                    </span>
+                  )}
+                </div>
+                <div className="bcth-toolbar-right">
+                  <button className="btn btn-sm btn-outline" onClick={fetchCongAnFromDB} disabled={loadingCongAn}>
+                    <i className={`fas fa-sync ${loadingCongAn ? 'fa-spin' : ''}`}></i> Nạp lại từ CSDL
+                  </button>
+                  <button className="btn btn-sm" onClick={handleExportCongYTeExcel} style={{ background: '#10b981', color: '#fff', fontWeight: 600 }}>
+                    <i className="fas fa-file-excel"></i> Xuất Excel
+                  </button>
+                  <button className="btn btn-sm" onClick={handleExportCongYTePDF} style={{ background: '#ef4444', color: '#fff', fontWeight: 600 }}>
+                    <i className="fas fa-file-pdf"></i> In / Xuất PDF (A4 Ngang)
+                  </button>
+                </div>
+              </div>
+
+              <div className="bcth-table-wrapper" style={{ padding: 16 }}>
+                <div style={{ textAlign: 'center', marginBottom: 12 }}>
+                  <h2 style={{ fontSize: '1.25rem', fontWeight: 'bold', textTransform: 'uppercase', margin: 0 }}>
+                    BẢNG CHẤM CÔNG CÔNG TÁC Y TẾ VÀ CÔNG TÁC THIẾT BỊ ĐIỆN NĂM HỌC {namHoc}
+                  </h2>
+                  <div style={{ fontStyle: 'italic', color: '#475569', marginTop: 4 }}>
+                    (Từ ngày {tuDMY} - {denDMY})
+                  </div>
+                </div>
+
+                {loadingCongAn ? (
+                  <div style={{ textAlign: 'center', padding: '40px 0', color: '#64748b' }}>
+                    <i className="fas fa-spinner fa-spin fa-2x"></i>
+                    <p style={{ marginTop: 8 }}>Đang truy vấn chấm công Y tế &amp; Thiết bị điện từ CSDL...</p>
+                  </div>
+                ) : (
+                  <table className="bcth-table">
+                    <thead>
+                      <tr>
+                        <th style={{ width: 36 }}>STT</th>
+                        <th style={{ minWidth: 230 }}>Giáo viên / Công tác</th>
+                        {yTeViewData.workDays.map((d, i) => (
+                          <th key={i} style={{ minWidth: 28, padding: '4px 2px' }} title={`Ngày ${d.dayMonth} (${d.dateStr})`}>
+                            <div>T{d.dowStr}</div>
+                            <div style={{ fontSize: '6.5pt', fontWeight: 'normal', color: '#64748b', marginTop: 1 }}>{d.dayMonth}</div>
+                          </th>
+                        ))}
+                        <th style={{ width: 52, color: '#0f766e' }}>Tổng</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {yTeViewData.workDays.length === 0 ? (
+                        <tr>
+                          <td colSpan={3} style={{ textAlign: 'center', padding: 24, fontStyle: 'italic', color: '#64748b' }}>
+                            Không tìm thấy ngày bán trú hoặc chấm công Y tế &amp; Thiết bị điện nào từ {tuDMY} đến {denDMY}.
+                          </td>
+                        </tr>
+                      ) : (
+                        <>
+                          {yTeViewData.yTeList.map((g, idx) => (
+                            <tr key={g.id || idx}>
+                              <td className="center">{idx + 1}</td>
+                              <td className="name">
+                                <strong>{g.ho_ten || ''}</strong>{' '}
+                                <span style={{ fontSize: '0.82rem', color: '#475569' }}>
+                                  ({g.nhiem_vu_label || (idx === 0 ? 'Công tác Y tế' : 'Công tác thiết bị điện')})
+                                </span>
+                              </td>
+                              {yTeViewData.workDays.map((wd, i) => {
+                                const hasDuty = (g.ngay_y_te || []).includes(wd.dateStr);
+                                return (
+                                  <td
+                                    key={i}
+                                    className="center"
+                                    style={hasDuty ? { background: '#ccfbf1', fontWeight: 'bold', color: '#0f766e' } : undefined}
+                                  >
+                                    {hasDuty ? '1' : ''}
+                                  </td>
+                                );
+                              })}
+                              <td className="center" style={{ color: '#0f766e', fontWeight: 'bold' }}>{g.so_ca || 0}</td>
+                            </tr>
+                          ))}
+                          <tr className="bcth-cell-yellow">
+                            <td colSpan={2} className="center">Tổng cộng</td>
+                            {yTeViewData.workDays.map((_, i) => (
+                              <td key={i} className="center font-bold">
+                                {yTeViewData.dailyTotalsYTe?.[i] || ''}
+                              </td>
+                            ))}
+                            <td className="center" style={{ color: '#0f766e', fontWeight: 'bold' }}>
+                              {yTeViewData.totalDaysCombined}
                             </td>
                           </tr>
                         </>
