@@ -660,7 +660,7 @@ export default function DoanhThuQuanLyPanel({
         const donGia = cfg.don_gia_ban_tru || 250000;
         const qlRate = (cfg.ty_le_qlbt || 35) / 100;
         const taxRate = (cfg.ty_le_thue ?? 2) / 100;
-        const firstDataRow = 6; // 1-based Excel row index of first month
+        const firstDataRow = 7; // 1-based Excel row index of first month (rows 4-5 are 2-row merged header, row 6 is TỒN ĐẦU)
         const lastDataRow = firstDataRow + rows.length - 1;
         const sumRowIdx = lastDataRow + 1;
 
@@ -670,18 +670,33 @@ export default function DoanhThuQuanLyPanel({
             [],
             [
                 'Tháng',
-                '1. SL HS tham gia BT cuối tháng',
-                '2. SL HS thực thu',
-                `3. Số tiền thực thu (= Cột 2 × ${donGia.toLocaleString('vi-VN')})`,
-                `4. Thuế (${cfg.ty_le_thue ?? 2}%)`,
-                '5. Doanh thu tính thu nhập (= Cột 3 - Cột 4)',
-                `6. QLBT (${cfg.ty_le_qlbt || 35}%)`,
-                `7. Quỹ DVPVBT (${100 - (cfg.ty_le_qlbt || 35)}%)`,
-                'Chi BP trực tiếp (Tiền công trực GV)',
-                'Chi trả GVCN',
-                'Chi khác',
+                'SL HS tham gia BT cuối tháng',
+                'SL HS thực thu',
+                'Số tiền thực thu',
+                `Thuế (${cfg.ty_le_thue ?? 2}%)`,
+                'Doanh thu tính thu nhập',
+                `QLBT (${cfg.ty_le_qlbt || 35}%)`,
+                `DVPVBT (${100 - (cfg.ty_le_qlbt || 35)}%)`,
+                `DVPVBT (${100 - (cfg.ty_le_qlbt || 35)}%)`,
+                '',
+                '',
                 'CÒN LẠI',
                 'Ghi chú',
+            ],
+            [
+                '',
+                '',
+                '',
+                '',
+                '',
+                '',
+                '',
+                '',
+                'Chi BP trực tiếp',
+                'Chi GVCN',
+                'CHI KHÁC (TVBT, VSBT)',
+                '',
+                '',
             ],
             ['TỒN ĐẦU', '', '', '', '', '', '', '', '', '', '', totals.ton_dau, ''],
             ...rows.map((r, i) => {
@@ -729,7 +744,7 @@ export default function DoanhThuQuanLyPanel({
                 '',
                 '',
                 '',
-                { t: 'n', f: `L5+L${sumRowIdx}`, v: totals.so_du_luy_ke },
+                { t: 'n', f: `L6+L${sumRowIdx}`, v: totals.so_du_luy_ke },
                 '',
             ],
         ];
@@ -738,7 +753,21 @@ export default function DoanhThuQuanLyPanel({
     const handleExportDoanhThuExcel = () => {
         if (!liveOverview) return;
         const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(buildDoanhThuSheetRows()), 'DoanhThuBanTru');
+        const ws = XLSX.utils.aoa_to_sheet(buildDoanhThuSheetRows());
+        ws['!merges'] = [
+            { s: { r: 3, c: 0 }, e: { r: 4, c: 0 } },
+            { s: { r: 3, c: 1 }, e: { r: 4, c: 1 } },
+            { s: { r: 3, c: 2 }, e: { r: 4, c: 2 } },
+            { s: { r: 3, c: 3 }, e: { r: 4, c: 3 } },
+            { s: { r: 3, c: 4 }, e: { r: 4, c: 4 } },
+            { s: { r: 3, c: 5 }, e: { r: 4, c: 5 } },
+            { s: { r: 3, c: 6 }, e: { r: 4, c: 6 } },
+            { s: { r: 3, c: 7 }, e: { r: 4, c: 7 } },
+            { s: { r: 3, c: 8 }, e: { r: 3, c: 10 } },
+            { s: { r: 3, c: 11 }, e: { r: 4, c: 11 } },
+            { s: { r: 3, c: 12 }, e: { r: 4, c: 12 } },
+        ];
+        XLSX.utils.book_append_sheet(wb, ws, 'DoanhThuBanTru');
         XLSX.writeFile(wb, `Doanh_Thu_Ban_Tru_${namHoc}.xlsx`);
     };
 
@@ -831,14 +860,14 @@ export default function DoanhThuQuanLyPanel({
                     <th rowspan="2">Thuế (${cfg.ty_le_thue ?? 2}%)</th>
                     <th rowspan="2">Doanh thu tính thu nhập</th>
                     <th rowspan="2">QLBT (${cfg.ty_le_qlbt || 35}%)</th>
-                    <th colspan="4">DVPVBT (${100 - (cfg.ty_le_qlbt || 35)}%)</th>
+                    <th rowspan="2">DVPVBT (${100 - (cfg.ty_le_qlbt || 35)}%)</th>
+                    <th colspan="3">DVPVBT (${100 - (cfg.ty_le_qlbt || 35)}%)</th>
                     <th rowspan="2">Còn lại</th>
                 </tr>
                 <tr>
-                    <th>Quỹ DVPVBT (${100 - (cfg.ty_le_qlbt || 35)}%)</th>
                     <th>Chi BP trực tiếp</th>
-                    <th>Chi trả GVCN</th>
-                    <th>Chi khác</th>
+                    <th>Chi GVCN</th>
+                    <th>CHI KHÁC (TVBT, VSBT)</th>
                 </tr>
             </thead>
             <tbody>${tbody}</tbody>
@@ -1314,30 +1343,29 @@ export default function DoanhThuQuanLyPanel({
                                         <div>QLBT ({cfg.ty_le_qlbt || 35}%)</div>
                                         <div style={{ fontSize: '0.67rem', fontWeight: 500, color: '#64748b' }}>(6) = (5) × {cfg.ty_le_qlbt || 35}%</div>
                                     </th>
-                                    <th colSpan={4} style={{ textAlign: 'center', background: '#ecfdf5', color: '#065f46', borderBottom: '1px solid #a7f3d0' }}>
-                                        (7) DVPVBT ({100 - (cfg.ty_le_qlbt || 35)}% = Cột 5 × {100 - (cfg.ty_le_qlbt || 35)}%)
+                                    <th rowSpan={2} style={{ width: 114, minWidth: 114, textAlign: 'right', verticalAlign: 'middle' }} title="Công thức tự động (không sửa tay): = Cột (5) × 65%">
+                                        <div>DVPVBT ({100 - (cfg.ty_le_qlbt || 35)}%)</div>
+                                        <div style={{ fontSize: '0.67rem', fontWeight: 500, color: '#059669' }}>= (5) × {100 - (cfg.ty_le_qlbt || 35)}%</div>
                                     </th>
-                                    <th rowSpan={2} style={{ width: 142, minWidth: 142, textAlign: 'right', verticalAlign: 'middle' }} title="Công thức tự động (không sửa tay): = Quỹ DVPVBT (65%) - Chi BP trực tiếp - Chi trả GVCN - Chi khác">
+                                    <th colSpan={3} style={{ textAlign: 'center', background: '#ecfdf5', color: '#065f46', borderBottom: '1px solid #a7f3d0' }}>
+                                        DVPVBT ({100 - (cfg.ty_le_qlbt || 35)}%)
+                                    </th>
+                                    <th rowSpan={2} style={{ width: 142, minWidth: 142, textAlign: 'right', verticalAlign: 'middle' }} title="Công thức tự động (không sửa tay): = DVPVBT (65%) - Chi BP trực tiếp - Chi GVCN - Chi khác">
                                         <div>Còn lại</div>
                                         <div style={{ fontSize: '0.67rem', fontWeight: 500, color: '#64748b' }}>Công thức tự động</div>
                                     </th>
                                 </tr>
                                 <tr>
-                                    <th style={{ width: 112, minWidth: 112, textAlign: 'right', background: '#f0fdf4', color: '#047857' }} title="Quỹ DVPVBT 65% = Cột (5) × 65%">
-                                        <div>Quỹ ({100 - (cfg.ty_le_qlbt || 35)}%)</div>
-                                        <div style={{ fontSize: '0.66rem', fontWeight: 500, color: '#059669' }}>= (5) × {100 - (cfg.ty_le_qlbt || 35)}%</div>
-                                    </th>
                                     <th style={{ width: 112, minWidth: 112, textAlign: 'right' }} title="Tiền công trực GV lấy tự động từ bảng Chi trả công tác bán trú">
                                         <div>Chi BP trực tiếp</div>
                                         <div style={{ fontSize: '0.66rem', fontWeight: 500, color: '#64748b' }}>Tiền công trực GV</div>
                                     </th>
                                     <th style={{ width: 104, minWidth: 104, textAlign: 'right' }} title="Lấy tự động từ bảng Chi GVCN cuối tháng">
-                                        <div>Chi trả GVCN</div>
+                                        <div>Chi GVCN</div>
                                         <div style={{ fontSize: '0.66rem', fontWeight: 500, color: '#64748b' }}>Từ bảng GVCN</div>
                                     </th>
-                                    <th style={{ width: 132, minWidth: 132, textAlign: 'right', background: '#f0f9ff', color: '#075985' }} title="Nhập các khoản chi khác (TVBT, VSBT, điện nước...)">
-                                        <div>Chi khác ✎</div>
-                                        <div style={{ fontSize: '0.66rem', fontWeight: 500, color: '#0369a1' }}>Nhập chi</div>
+                                    <th style={{ width: 138, minWidth: 138, textAlign: 'right', background: '#f0f9ff', color: '#075985' }} title="Nhập các khoản chi khác (TVBT, VSBT...)">
+                                        <div>CHI KHÁC (TVBT, VSBT) ✎</div>
                                     </th>
                                 </tr>
                             </thead>
