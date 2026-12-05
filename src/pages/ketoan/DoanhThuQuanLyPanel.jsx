@@ -386,8 +386,9 @@ export default function DoanhThuQuanLyPanel({
 
             const bpTrucTiep = m.chi_bp_truc_tiep || 0;
             const chiGvcn = m.chi_gvcn || 0;
-            const hasActivity = soHsThucThu > 0 || doanhThu > 0 || bpTrucTiep > 0 || chiGvcn > 0 || chiKhac > 0;
-            const conLai = hasActivity ? dvpvbt65 - bpTrucTiep - chiGvcn - chiKhac : 0;
+            const congChi = bpTrucTiep + chiGvcn + chiKhac;
+            const hasActivity = soHsThucThu > 0 || doanhThu > 0 || congChi > 0;
+            const conLai = hasActivity ? dvpvbt65 - congChi : 0;
 
             return {
                 ...m,
@@ -399,6 +400,7 @@ export default function DoanhThuQuanLyPanel({
                 qlbt_35: qlbt35,
                 dvpvbt_65: dvpvbt65,
                 chi_khac: chiKhac,
+                cong_chi: congChi,
                 con_lai: conLai,
                 ghi_chu: draft?.ghi_chu ?? m.ghi_chu ?? '',
             };
@@ -416,6 +418,7 @@ export default function DoanhThuQuanLyPanel({
                 chi_bp_truc_tiep: acc.chi_bp_truc_tiep + (r.chi_bp_truc_tiep || 0),
                 chi_gvcn: acc.chi_gvcn + (r.chi_gvcn || 0),
                 chi_khac: acc.chi_khac + (r.chi_khac || 0),
+                cong_chi: acc.cong_chi + (r.cong_chi || 0),
                 con_lai_phat_sinh: acc.con_lai_phat_sinh + (r.con_lai || 0),
             }),
             {
@@ -428,6 +431,7 @@ export default function DoanhThuQuanLyPanel({
                 chi_bp_truc_tiep: 0,
                 chi_gvcn: 0,
                 chi_khac: 0,
+                cong_chi: 0,
                 con_lai_phat_sinh: 0,
                 ton_dau: tonDau,
                 so_du_luy_ke: tonDau,
@@ -670,16 +674,17 @@ export default function DoanhThuQuanLyPanel({
             [],
             [
                 'Tháng',
-                'SL HS tham gia BT cuối tháng',
-                'SL HS thực thu',
-                'Số tiền thực thu',
-                `Thuế (${cfg.ty_le_thue ?? 2}%)`,
-                'Doanh thu tính thu nhập',
+                'SL HS tham gia bán trú',
+                'Dự Kiến HS',
+                'DK DOANH THU',
+                `THUẾ ${cfg.ty_le_thue ?? 2}%`,
+                'Doanh số tính thu nhập (quy đổi 100%)',
                 `QLBT (${cfg.ty_le_qlbt || 35}%)`,
                 `DVPVBT (${100 - (cfg.ty_le_qlbt || 35)}%)`,
                 `DVPVBT (${100 - (cfg.ty_le_qlbt || 35)}%)`,
                 '',
                 '',
+                'Cộng chi',
                 'CÒN LẠI',
                 'Ghi chú',
             ],
@@ -697,8 +702,9 @@ export default function DoanhThuQuanLyPanel({
                 'CHI KHÁC (TVBT, VSBT)',
                 '',
                 '',
+                '',
             ],
-            ['TỒN ĐẦU', '', '', '', '', '', '', '', '', '', '', totals.ton_dau, ''],
+            ['TỒN ĐẦU', '', '', '', '', '', '', '', '', '', '', '', totals.ton_dau, ''],
             ...rows.map((r, i) => {
                 const rn = firstDataRow + i;
                 return [
@@ -713,7 +719,8 @@ export default function DoanhThuQuanLyPanel({
                     r.chi_bp_truc_tiep || 0,
                     r.chi_gvcn || 0,
                     r.chi_khac || 0,
-                    { t: 'n', f: `IF(OR(C${rn}>0,I${rn}>0,J${rn}>0,K${rn}>0),H${rn}-I${rn}-J${rn}-K${rn},0)`, v: r.con_lai || 0 },
+                    { t: 'n', f: `I${rn}+J${rn}+K${rn}`, v: r.cong_chi || 0 },
+                    { t: 'n', f: `IF(OR(C${rn}>0,L${rn}>0),H${rn}-L${rn},0)`, v: r.con_lai || 0 },
                     r.ghi_chu || '',
                 ];
             }),
@@ -729,7 +736,8 @@ export default function DoanhThuQuanLyPanel({
                 { t: 'n', f: `SUM(I${firstDataRow}:I${lastDataRow})`, v: totals.chi_bp_truc_tiep },
                 { t: 'n', f: `SUM(J${firstDataRow}:J${lastDataRow})`, v: totals.chi_gvcn },
                 { t: 'n', f: `SUM(K${firstDataRow}:K${lastDataRow})`, v: totals.chi_khac },
-                { t: 'n', f: `SUM(L${firstDataRow}:L${lastDataRow})`, v: totals.con_lai_phat_sinh },
+                { t: 'n', f: `SUM(L${firstDataRow}:L${lastDataRow})`, v: totals.cong_chi },
+                { t: 'n', f: `SUM(M${firstDataRow}:M${lastDataRow})`, v: totals.con_lai_phat_sinh },
                 '',
             ],
             [
@@ -744,7 +752,8 @@ export default function DoanhThuQuanLyPanel({
                 '',
                 '',
                 '',
-                { t: 'n', f: `L6+L${sumRowIdx}`, v: totals.so_du_luy_ke },
+                '',
+                { t: 'n', f: `M6+M${sumRowIdx}`, v: totals.so_du_luy_ke },
                 '',
             ],
         ];
@@ -766,6 +775,7 @@ export default function DoanhThuQuanLyPanel({
             { s: { r: 3, c: 8 }, e: { r: 3, c: 10 } },
             { s: { r: 3, c: 11 }, e: { r: 4, c: 11 } },
             { s: { r: 3, c: 12 }, e: { r: 4, c: 12 } },
+            { s: { r: 3, c: 13 }, e: { r: 4, c: 13 } },
         ];
         XLSX.utils.book_append_sheet(wb, ws, 'DoanhThuBanTru');
         XLSX.writeFile(wb, `Doanh_Thu_Ban_Tru_${namHoc}.xlsx`);
@@ -781,16 +791,14 @@ export default function DoanhThuQuanLyPanel({
 
         let tbody = `<tr style="background:#fef9c3;font-weight:bold;">
             <td class="tc">TỒN ĐẦU</td>
-            <td colspan="10"></td>
+            <td colspan="11"></td>
             <td class="tr">${formatSignedMoney(totals.ton_dau)}</td>
         </tr>`;
         rows.forEach((r) => {
             const active =
                 r.so_hs_thuc_thu ||
                 r.tien_thu_thuc_te ||
-                r.chi_bp_truc_tiep ||
-                r.chi_gvcn ||
-                r.chi_khac;
+                r.cong_chi;
             tbody += `<tr>
                 <td class="tc" style="font-weight:bold;">${r.short_label}</td>
                 <td class="tc">${r.so_hs_cuoi_thang || ''}</td>
@@ -803,6 +811,7 @@ export default function DoanhThuQuanLyPanel({
                 <td class="tr">${r.chi_bp_truc_tiep ? formatTien(r.chi_bp_truc_tiep) : ''}</td>
                 <td class="tr">${r.chi_gvcn ? formatTien(r.chi_gvcn) : ''}</td>
                 <td class="tr">${r.chi_khac ? formatTien(r.chi_khac) : ''}</td>
+                <td class="tr" style="font-weight:bold;">${r.cong_chi ? formatTien(r.cong_chi) : ''}</td>
                 <td class="tr" style="font-weight:bold;">${active ? formatSignedMoney(r.con_lai) : ''}</td>
             </tr>`;
         });
@@ -818,10 +827,11 @@ export default function DoanhThuQuanLyPanel({
             <td class="tr">${formatTien(totals.chi_bp_truc_tiep) || '0'}</td>
             <td class="tr">${formatTien(totals.chi_gvcn) || '0'}</td>
             <td class="tr">${formatTien(totals.chi_khac) || '0'}</td>
+            <td class="tr">${formatTien(totals.cong_chi) || '0'}</td>
             <td class="tr">${formatSignedMoney(totals.con_lai_phat_sinh)}</td>
         </tr>
         <tr style="background:#dcfce7;font-weight:bold;">
-            <td colspan="11" class="tr">SỐ DƯ LŨY KẾ CUỐI KỲ (TỒN ĐẦU + CÒN LẠI):</td>
+            <td colspan="12" class="tr">SỐ DƯ LŨY KẾ CUỐI KỲ (TỒN ĐẦU + CÒN LẠI):</td>
             <td class="tr">${formatSignedMoney(totals.so_du_luy_ke)}</td>
         </tr>`;
 
@@ -831,7 +841,7 @@ export default function DoanhThuQuanLyPanel({
             body { font-family:'Times New Roman',Times,serif; font-size:9.5pt; color:#000; padding:10px 12px; }
             .tc { text-align:center; } .tr { text-align:right; } .tl { text-align:left; }
             table.dt { width:100%; border-collapse:collapse; margin-top:8px; }
-            table.dt th, table.dt td { border:1px solid #000; padding:4px 5px; font-size:8.8pt; }
+            table.dt th, table.dt td { border:1px solid #000; padding:4px 5px; font-size:8.6pt; }
             table.dt th { background:#ececec; text-align:center; font-weight:bold; }
             @page { size: A4 landscape; margin: 0.8cm 1cm; }
             @media print { body { padding:0; -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
@@ -854,15 +864,16 @@ export default function DoanhThuQuanLyPanel({
             <thead>
                 <tr>
                     <th rowspan="2">Tháng</th>
-                    <th rowspan="2">SL HS tham gia BT cuối tháng</th>
-                    <th rowspan="2">SL HS thực thu</th>
-                    <th rowspan="2">Số tiền thực thu</th>
-                    <th rowspan="2">Thuế (${cfg.ty_le_thue ?? 2}%)</th>
-                    <th rowspan="2">Doanh thu tính thu nhập</th>
+                    <th rowspan="2">SL HS tham gia bán trú</th>
+                    <th rowspan="2">Dự Kiến HS</th>
+                    <th rowspan="2">DK DOANH THU</th>
+                    <th rowspan="2">THUẾ ${cfg.ty_le_thue ?? 2}%</th>
+                    <th rowspan="2">Doanh số tính thu nhập (quy đổi 100%)</th>
                     <th rowspan="2">QLBT (${cfg.ty_le_qlbt || 35}%)</th>
                     <th rowspan="2">DVPVBT (${100 - (cfg.ty_le_qlbt || 35)}%)</th>
                     <th colspan="3">DVPVBT (${100 - (cfg.ty_le_qlbt || 35)}%)</th>
-                    <th rowspan="2">Còn lại</th>
+                    <th rowspan="2">Cộng chi</th>
+                    <th rowspan="2">CÒN LẠI</th>
                 </tr>
                 <tr>
                     <th>Chi BP trực tiếp</th>
@@ -1243,7 +1254,7 @@ export default function DoanhThuQuanLyPanel({
                                 Mức thu: {donGia.toLocaleString('vi-VN')} đ / HS / tháng
                             </span>
                             <span style={{ fontSize: '0.8rem', color: '#64748b' }}>
-                                • Chỉ nhập <strong>SL HS thực thu</strong> và <strong>Chi khác</strong>; các cột Số tiền thực thu, Thuế {cfg.ty_le_thue ?? 2}%, Doanh thu tính thu nhập, QLBT {cfg.ty_le_qlbt || 35}% &amp; DVPVBT {100 - (cfg.ty_le_qlbt || 35)}% tự nhảy công thức.
+                                • Chỉ nhập <strong>Dự Kiến HS</strong> và <strong>CHI KHÁC (TVBT, VSBT)</strong>; các cột còn lại tự động nhảy công thức.
                             </span>
                         </div>
                         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
@@ -1268,23 +1279,23 @@ export default function DoanhThuQuanLyPanel({
                     {/* KPI Cards */}
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: '10px', marginTop: '12px' }}>
                         <div style={{ background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 10, padding: '10px 14px' }}>
-                            <div style={{ fontSize: '0.74rem', color: '#0369a1', fontWeight: 600 }}>SỐ TIỀN THỰC THU</div>
+                            <div style={{ fontSize: '0.74rem', color: '#0369a1', fontWeight: 600 }}>DK DOANH THU</div>
                             <div style={{ fontSize: '1.12rem', fontWeight: 800, color: '#0c4a6e', marginTop: 2 }}>
                                 {(totals.tien_thu_thuc_te || 0).toLocaleString('vi-VN')} đ
                             </div>
                             <div style={{ fontSize: '0.72rem', color: '#0284c7', marginTop: 2 }}>
-                                Tổng SL HS thực thu: <strong>{totals.tong_so_hs_thuc_thu || 0}</strong>
+                                Tổng Dự Kiến HS: <strong>{totals.tong_so_hs_thuc_thu || 0}</strong>
                             </div>
                         </div>
                         <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 10, padding: '10px 14px' }}>
                             <div style={{ fontSize: '0.74rem', color: '#475569', fontWeight: 600 }}>
-                                DOANH THU TÍNH THU NHẬP
+                                DOANH SỐ TÍNH THU NHẬP (100%)
                             </div>
                             <div style={{ fontSize: '1.12rem', fontWeight: 800, color: '#0f172a', marginTop: 2 }}>
                                 {(totals.tien_sau_thue || 0).toLocaleString('vi-VN')} đ
                             </div>
                             <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: 2 }}>
-                                Đã trừ Thuế {cfg.ty_le_thue ?? 2}%: <strong>{(totals.thue_2 || 0).toLocaleString('vi-VN')} đ</strong>
+                                THUẾ {cfg.ty_le_thue ?? 2}%: <strong>{(totals.thue_2 || 0).toLocaleString('vi-VN')} đ</strong>
                             </div>
                         </div>
                         <div style={{ background: '#f5f3ff', border: '1px solid #ddd6fe', borderRadius: 10, padding: '10px 14px' }}>
@@ -1298,6 +1309,9 @@ export default function DoanhThuQuanLyPanel({
                             <div style={{ fontSize: '1.12rem', fontWeight: 800, color: '#064e3b', marginTop: 2 }}>
                                 {(totals.dvpvbt_65 || 0).toLocaleString('vi-VN')} đ
                             </div>
+                            <div style={{ fontSize: '0.72rem', color: '#047857', marginTop: 2 }}>
+                                Cộng chi: <strong>{(totals.cong_chi || 0).toLocaleString('vi-VN')} đ</strong>
+                            </div>
                         </div>
                         <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 10, padding: '10px 14px' }}>
                             <div style={{ fontSize: '0.74rem', color: '#c2410c', fontWeight: 600 }}>SỐ DƯ LŨY KẾ (SAU TỒN ĐẦU)</div>
@@ -1305,7 +1319,7 @@ export default function DoanhThuQuanLyPanel({
                                 {formatSignedMoney(totals.so_du_luy_ke)} đ
                             </div>
                             <div style={{ fontSize: '0.72rem', color: '#9a3412', marginTop: 2 }}>
-                                Còn lại trong năm: <strong>{formatSignedMoney(totals.con_lai_phat_sinh)} đ</strong>
+                                CÒN LẠI trong năm: <strong>{formatSignedMoney(totals.con_lai_phat_sinh)} đ</strong>
                             </div>
                         </div>
                     </div>
@@ -1313,59 +1327,52 @@ export default function DoanhThuQuanLyPanel({
 
                 <div className="thct-table-card" style={{ minHeight: '300px' }}>
                     <div className="thct-table-scroll">
-                        <table className="thct-table" style={{ width: '100%', minWidth: '1340px' }}>
+                        <table className="thct-table" style={{ width: '100%', minWidth: '1460px' }}>
                             <thead>
                                 <tr>
-                                    <th rowSpan={2} style={{ width: 74, minWidth: 74, textAlign: 'center', verticalAlign: 'middle' }}>
+                                    <th rowSpan={2} style={{ width: 72, minWidth: 72, textAlign: 'center', verticalAlign: 'middle', background: '#e2efda', color: '#1e293b' }}>
                                         Tháng
                                     </th>
-                                    <th rowSpan={2} style={{ width: 102, minWidth: 102, textAlign: 'center', verticalAlign: 'middle' }} title="Sĩ số học sinh tham gia bán trú chốt ngày cuối tháng từ CSDL">
-                                        <div>SL HS tham gia BT cuối tháng</div>
-                                        <div style={{ fontSize: '0.67rem', fontWeight: 500, color: '#64748b' }}>(1) Từ CSDL</div>
+                                    <th rowSpan={2} style={{ width: 98, minWidth: 98, textAlign: 'center', verticalAlign: 'middle', background: '#e2efda', color: '#1e293b' }} title="Sĩ số học sinh tham gia bán trú chốt ngày cuối tháng từ CSDL">
+                                        SL HS tham gia bán trú
                                     </th>
-                                    <th rowSpan={2} style={{ width: 104, minWidth: 104, textAlign: 'center', verticalAlign: 'middle', background: '#e0f2fe', color: '#075985' }} title="Nhập số lượng học sinh thực thu trong tháng">
-                                        <div>SL HS thực thu ✎</div>
-                                        <div style={{ fontSize: '0.67rem', fontWeight: 500, color: '#0369a1' }}>(2) Nhập số HS</div>
+                                    <th rowSpan={2} style={{ width: 96, minWidth: 96, textAlign: 'center', verticalAlign: 'middle', background: '#e0f2fe', color: '#075985' }} title="Nhập số lượng học sinh">
+                                        Dự Kiến HS ✎
                                     </th>
-                                    <th rowSpan={2} style={{ width: 124, minWidth: 124, textAlign: 'right', verticalAlign: 'middle' }} title="Công thức tự động (không sửa tay): = Cột (2) × 250.000đ">
-                                        <div>Số tiền thực thu</div>
-                                        <div style={{ fontSize: '0.67rem', fontWeight: 500, color: '#64748b' }}>(3) = (2) × {(donGia / 1000).toFixed(0)}k</div>
+                                    <th rowSpan={2} style={{ width: 120, minWidth: 120, textAlign: 'center', verticalAlign: 'middle', background: '#e2efda', color: '#1e293b' }} title="Công thức tự động: = Dự Kiến HS × 250.000">
+                                        DK DOANH THU
                                     </th>
-                                    <th rowSpan={2} style={{ width: 98, minWidth: 98, textAlign: 'right', verticalAlign: 'middle' }} title="Công thức tự động (không sửa tay): = Cột (3) × 2%">
-                                        <div>Thuế ({cfg.ty_le_thue ?? 2}%)</div>
-                                        <div style={{ fontSize: '0.67rem', fontWeight: 500, color: '#64748b' }}>(4) = (3) × {cfg.ty_le_thue ?? 2}%</div>
+                                    <th rowSpan={2} style={{ width: 94, minWidth: 94, textAlign: 'center', verticalAlign: 'middle', background: '#e2efda', color: '#1e293b' }} title="Công thức tự động: = DK DOANH THU × 2%">
+                                        THUẾ {cfg.ty_le_thue ?? 2}%
                                     </th>
-                                    <th rowSpan={2} style={{ width: 126, minWidth: 126, textAlign: 'right', verticalAlign: 'middle' }} title="Công thức tự động (không sửa tay): = Cột (3) - Cột (4)">
-                                        <div>Doanh thu tính thu nhập</div>
-                                        <div style={{ fontSize: '0.67rem', fontWeight: 500, color: '#64748b' }}>(5) = (3) - (4)</div>
+                                    <th rowSpan={2} style={{ width: 142, minWidth: 142, textAlign: 'center', verticalAlign: 'middle', background: '#e2efda', color: '#1e293b' }} title="Công thức tự động: = DK DOANH THU - THUẾ 2%">
+                                        Doanh số tính thu nhập (quy đổi 100%)
                                     </th>
-                                    <th rowSpan={2} style={{ width: 112, minWidth: 112, textAlign: 'right', verticalAlign: 'middle' }} title="Công thức tự động (không sửa tay): = Cột (5) × 35%">
-                                        <div>QLBT ({cfg.ty_le_qlbt || 35}%)</div>
-                                        <div style={{ fontSize: '0.67rem', fontWeight: 500, color: '#64748b' }}>(6) = (5) × {cfg.ty_le_qlbt || 35}%</div>
+                                    <th rowSpan={2} style={{ width: 112, minWidth: 112, textAlign: 'center', verticalAlign: 'middle', background: '#fef08a', color: '#1e293b' }} title="Công thức tự động: = Doanh số tính thu nhập × 35%">
+                                        QLBT ({cfg.ty_le_qlbt || 35}%)
                                     </th>
-                                    <th rowSpan={2} style={{ width: 114, minWidth: 114, textAlign: 'right', verticalAlign: 'middle' }} title="Công thức tự động (không sửa tay): = Cột (5) × 65%">
-                                        <div>DVPVBT ({100 - (cfg.ty_le_qlbt || 35)}%)</div>
-                                        <div style={{ fontSize: '0.67rem', fontWeight: 500, color: '#059669' }}>= (5) × {100 - (cfg.ty_le_qlbt || 35)}%</div>
-                                    </th>
-                                    <th colSpan={3} style={{ textAlign: 'center', background: '#ecfdf5', color: '#065f46', borderBottom: '1px solid #a7f3d0' }}>
+                                    <th rowSpan={2} style={{ width: 114, minWidth: 114, textAlign: 'center', verticalAlign: 'middle', background: '#fef08a', color: '#1e293b' }} title="Công thức tự động: = Doanh số tính thu nhập × 65%">
                                         DVPVBT ({100 - (cfg.ty_le_qlbt || 35)}%)
                                     </th>
-                                    <th rowSpan={2} style={{ width: 142, minWidth: 142, textAlign: 'right', verticalAlign: 'middle' }} title="Công thức tự động (không sửa tay): = DVPVBT (65%) - Chi BP trực tiếp - Chi GVCN - Chi khác">
-                                        <div>Còn lại</div>
-                                        <div style={{ fontSize: '0.67rem', fontWeight: 500, color: '#64748b' }}>Công thức tự động</div>
+                                    <th colSpan={3} style={{ textAlign: 'center', background: '#fef08a', color: '#1e293b', borderBottom: '1px solid #eab308' }}>
+                                        DVPVBT ({100 - (cfg.ty_le_qlbt || 35)}%)
+                                    </th>
+                                    <th rowSpan={2} style={{ width: 114, minWidth: 114, textAlign: 'center', verticalAlign: 'middle', background: '#dbeafe', color: '#1e3a8a' }} title="Công thức tự động: = Chi BP trực tiếp + Chi GVCN + CHI KHÁC">
+                                        Cộng chi
+                                    </th>
+                                    <th rowSpan={2} style={{ width: 140, minWidth: 140, textAlign: 'center', verticalAlign: 'middle', background: '#e2efda', color: '#1e293b' }} title="Công thức tự động: = DVPVBT (65%) - Cộng chi">
+                                        CÒN LẠI
                                     </th>
                                 </tr>
                                 <tr>
-                                    <th style={{ width: 112, minWidth: 112, textAlign: 'right' }} title="Tiền công trực GV lấy tự động từ bảng Chi trả công tác bán trú">
-                                        <div>Chi BP trực tiếp</div>
-                                        <div style={{ fontSize: '0.66rem', fontWeight: 500, color: '#64748b' }}>Tiền công trực GV</div>
+                                    <th style={{ width: 112, minWidth: 112, textAlign: 'center', background: '#fef9c3', color: '#1e293b' }} title="Tiền công trực GV lấy tự động từ bảng Chi trả công tác bán trú">
+                                        Chi BP trực tiếp
                                     </th>
-                                    <th style={{ width: 104, minWidth: 104, textAlign: 'right' }} title="Lấy tự động từ bảng Chi GVCN cuối tháng">
-                                        <div>Chi GVCN</div>
-                                        <div style={{ fontSize: '0.66rem', fontWeight: 500, color: '#64748b' }}>Từ bảng GVCN</div>
+                                    <th style={{ width: 104, minWidth: 104, textAlign: 'center', background: '#fef9c3', color: '#1e293b' }} title="Lấy tự động từ bảng Chi GVCN cuối tháng">
+                                        Chi GVCN
                                     </th>
-                                    <th style={{ width: 138, minWidth: 138, textAlign: 'right', background: '#f0f9ff', color: '#075985' }} title="Nhập các khoản chi khác (TVBT, VSBT...)">
-                                        <div>CHI KHÁC (TVBT, VSBT) ✎</div>
+                                    <th style={{ width: 138, minWidth: 138, textAlign: 'center', background: '#fef9c3', color: '#1e293b' }} title="Nhập các khoản chi khác (TVBT, VSBT...)">
+                                        CHI KHÁC (TVBT, VSBT) ✎
                                     </th>
                                 </tr>
                             </thead>
@@ -1373,10 +1380,10 @@ export default function DoanhThuQuanLyPanel({
                                 {/* DÒNG TỒN ĐẦU */}
                                 <tr style={{ background: '#fefce8', fontWeight: 700 }}>
                                     <td style={{ textAlign: 'center', color: '#854d0e' }}>TỒN ĐẦU</td>
-                                    <td colSpan={10} style={{ color: '#713f12', fontSize: '0.8rem', fontStyle: 'italic', paddingLeft: 12 }}>
+                                    <td colSpan={11} style={{ color: '#713f12', fontSize: '0.8rem', fontStyle: 'italic', paddingLeft: 12 }}>
                                         Số dư đầu năm học chuyển sang (nhập âm nếu thâm hụt, ví dụ: -98.566.057)
                                     </td>
-                                    <td style={{ textAlign: 'right', padding: '4px 6px', minWidth: 142 }}>
+                                    <td style={{ textAlign: 'right', padding: '4px 6px', minWidth: 140 }}>
                                         <ClearOnFocusMoneyInput
                                             value={tonDauDraft === '-' ? 0 : parseCurrencyInput(tonDauDraft)}
                                             allowNegative={true}
@@ -1390,7 +1397,7 @@ export default function DoanhThuQuanLyPanel({
                                             }}
                                             style={{
                                                 width: '100%',
-                                                minWidth: '126px',
+                                                minWidth: '124px',
                                                 boxSizing: 'border-box',
                                                 textAlign: 'right',
                                                 fontWeight: 700,
@@ -1661,7 +1668,22 @@ export default function DoanhThuQuanLyPanel({
                                                 )}
                                             </td>
 
-                                            {/* Còn lại */}
+                                            {/* Cộng chi */}
+                                            <td
+                                                className="money-cell"
+                                                style={{
+                                                    background: '#eff6ff',
+                                                    cursor: 'default',
+                                                    userSelect: 'none',
+                                                    fontWeight: 700,
+                                                    color: '#1e3a8a',
+                                                }}
+                                                title="Công thức tự động (không sửa tay): = Chi BP trực tiếp + Chi GVCN + CHI KHÁC (TVBT, VSBT)"
+                                            >
+                                                {isLockedMonth ? '' : (r.cong_chi ? formatTien(r.cong_chi) : '0')}
+                                            </td>
+
+                                            {/* CÒN LẠI */}
                                             <td
                                                 className="money-cell"
                                                 style={{
@@ -1671,7 +1693,7 @@ export default function DoanhThuQuanLyPanel({
                                                     color: r.con_lai < 0 ? '#dc2626' : '#15803d',
                                                     background: r.con_lai < 0 ? '#fef2f2' : r.con_lai > 0 ? '#f0fdf4' : '#f8fafc',
                                                 }}
-                                                title="Công thức tự động (không sửa tay): = Quỹ DVPVBT (65%) - Chi BP trực tiếp - Chi trả GVCN - Chi khác"
+                                                title="Công thức tự động (không sửa tay): = DVPVBT (65%) - Cộng chi"
                                             >
                                                 {isLockedMonth ? '' : formatSignedMoney(r.con_lai)}
                                             </td>
@@ -1712,6 +1734,9 @@ export default function DoanhThuQuanLyPanel({
                                     <td className="money-cell" style={{ fontWeight: 800 }}>
                                         {formatTien(totals.chi_khac) || '0'}
                                     </td>
+                                    <td className="money-cell" style={{ fontWeight: 800, color: '#1e3a8a', background: '#eff6ff' }}>
+                                        {formatTien(totals.cong_chi) || '0'}
+                                    </td>
                                     <td
                                         className="money-cell"
                                         style={{
@@ -1723,7 +1748,7 @@ export default function DoanhThuQuanLyPanel({
                                     </td>
                                 </tr>
                                 <tr style={{ background: '#ecfdf5' }}>
-                                    <td colSpan={11} style={{ textAlign: 'right', fontWeight: 800, color: '#065f46', paddingRight: 12 }}>
+                                    <td colSpan={12} style={{ textAlign: 'right', fontWeight: 800, color: '#065f46', paddingRight: 12 }}>
                                         SỐ DƯ LŨY KẾ CUỐI KỲ (= TỒN ĐẦU + TỔNG CÒN LẠI):
                                     </td>
                                     <td
