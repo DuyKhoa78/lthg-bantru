@@ -1057,10 +1057,15 @@ export default function TongHopChiTra() {
             const blob = new Blob([res.data], {
                 type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             });
+            const safeKyLabel = String(kyInfo?.ten_ky || `Kỳ ${kyInfo?.id || ''}`)
+                .trim()
+                .replace(/\//g, '-')
+                .replace(/[\\:*?"<>|]+/g, '-')
+                .replace(/\s+/g, ' ');
             const downloadUrl = window.URL.createObjectURL(blob);
             const link = document.createElement('a');
             link.href = downloadUrl;
-            link.setAttribute('download', `Bang_Tong_Hop_Chi_Tra_Ban_Tru_${kyInfo.id}.xlsx`);
+            link.setAttribute('download', `Bảng tổng hợp chi trả công tác phục vụ bán trú - ${safeKyLabel}.xlsx`);
             document.body.appendChild(link);
             link.click();
             link.remove();
@@ -1508,7 +1513,12 @@ export default function TongHopChiTra() {
                 }
             }
 
-            pdf.save(`Bang_Tong_Hop_CB_GV_NV_NH_${effectiveNamHoc}_${(cleanKyTen || 'Ban_Tru').replace(/[^a-zA-Z0-9]/g, '_')}.pdf`);
+            const safePdfKy = String(cleanKyTen || kyInfo?.ten_ky || `NH ${effectiveNamHoc}`)
+                .trim()
+                .replace(/\//g, '-')
+                .replace(/[\\:*?"<>|]+/g, '-')
+                .replace(/\s+/g, ' ');
+            pdf.save(`Bảng tổng hợp CB-GV-NV tham gia công tác bán trú - ${safePdfKy}.pdf`);
         } catch (err) {
             console.error('Lỗi xuất file PDF:', err);
             alert('Không thể tạo file PDF: ' + err.message);

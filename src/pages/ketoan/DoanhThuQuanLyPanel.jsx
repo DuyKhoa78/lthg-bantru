@@ -780,8 +780,8 @@ export default function DoanhThuQuanLyPanel({
             { s: { r: 3, c: 12 }, e: { r: 4, c: 12 } },
             { s: { r: 3, c: 13 }, e: { r: 4, c: 13 } },
         ];
-        XLSX.utils.book_append_sheet(wb, ws, 'DoanhThuBanTru');
-        XLSX.writeFile(wb, `Doanh_Thu_Ban_Tru_${namHoc}.xlsx`);
+        XLSX.utils.book_append_sheet(wb, ws, 'Doanh thu - Cân đối');
+        XLSX.writeFile(wb, `Bảng tổng hợp doanh thu và cân đối chi phục vụ bán trú - NH ${namHoc}.xlsx`);
     };
 
     const SCOPED_REPORT_STYLE = `
@@ -1003,7 +1003,11 @@ export default function DoanhThuQuanLyPanel({
 
     const handleExportDoanhThuPDF = () => {
         if (!liveOverview) return;
-        exportPagesToLandscapePdf(buildDoanhThuPagesHtml(), `Doanh_Thu_Ban_Tru_${namHoc}.pdf`, 1280);
+        exportPagesToLandscapePdf(
+            buildDoanhThuPagesHtml(),
+            `Bảng tổng hợp doanh thu và cân đối chi phục vụ bán trú - NH ${namHoc}.pdf`,
+            1280
+        );
     };
 
     const handlePrintDoanhThu = () => {
@@ -1018,27 +1022,31 @@ export default function DoanhThuQuanLyPanel({
         const { nam, thang } = parsedSelectedYm;
         const mStr = String(thang).padStart(2, '0');
         const activeMembers = liveBql.members.filter((m) => m.kich_hoat !== false);
-        const firstRow = 9;
+        const firstRow = 10;
         const lastRow = firstRow + activeMembers.length - 1;
         const sumRow = lastRow + 1;
         const rows = [
             [`CHI HỖ TRỢ BAN QUẢN LÝ PHỤC VỤ BÁN TRÚ - THÁNG ${mStr}/${nam}`],
-            [`Tiền thu thực tế trong tháng ${mStr}/${nam}:`, liveBql.doanh_thu],
+            [`Doanh thu thực thu tháng ${mStr}/${nam}:`, liveBql.doanh_thu],
             [
                 `Trừ thuế (${liveBql.ty_le_thue}%):`,
                 { t: 'n', f: `ROUND(B2*${liveBql.ty_le_thue / 100},0)`, v: liveBql.thue_2 },
             ],
             [
-                `Số tiền còn lại sau thuế (100%):`,
+                `Doanh số tính thu nhập (100%):`,
                 { t: 'n', f: `B2-B3`, v: liveBql.tien_sau_thue },
             ],
             [
-                `Trích chi ${liveBql.ty_le_qlbt}% cho Ban Quản lý (từ tiền sau thuế):`,
+                `Trích chi ${liveBql.ty_le_qlbt}% cho công tác quản lý điều hành:`,
                 { t: 'n', f: `ROUND(B4*${liveBql.ty_le_qlbt / 100},0)`, v: liveBql.quy_qlbt },
             ],
             [
                 `Tổng hệ số:`,
                 activeMembers.length > 0 ? { t: 'n', f: `SUM(D${firstRow}:D${lastRow})`, v: liveBql.tong_he_so } : 0,
+            ],
+            [
+                `Đơn giá bình quân:`,
+                { t: 'n', f: `IF(B6>0,ROUND(B5/B6,0),0)`, v: Math.round(liveBql.don_gia_he_so || 0) },
             ],
             [],
             ['STT', 'HỌ VÀ TÊN', 'NHIỆM VỤ', 'HỆ SỐ', 'SỐ TIỀN (VNĐ)', 'SỐ TÀI KHOẢN', 'GHI CHÚ'],
@@ -1070,8 +1078,8 @@ export default function DoanhThuQuanLyPanel({
             ['', 'Số tiền bằng chữ:', docSoThanhChu(liveBql.tong_tien_chi), '', { t: 'n', f: `E${sumRow}`, v: liveBql.tong_tien_chi }],
         ];
         const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), `BQL_T${mStr}_${nam}`);
-        XLSX.writeFile(wb, `Chi_Ban_Quan_Ly_35_Thang_${mStr}_${nam}.xlsx`);
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), `BQL 35% - T${mStr}-${nam}`);
+        XLSX.writeFile(wb, `Chi hỗ trợ Ban quản lý phục vụ bán trú (35%) - Tháng ${mStr}-${nam}.xlsx`);
     };
 
     const buildBqlPagesHtml = () => {
@@ -1112,7 +1120,7 @@ export default function DoanhThuQuanLyPanel({
             </div>
             <div style="margin-bottom:8px;line-height:1.5;font-size:10pt;">
                 <div>• Doanh thu thực thu tháng ${mStr}/${nam}: <strong>${(liveBql.doanh_thu || 0).toLocaleString('vi-VN')} đ</strong> — Trừ thuế ${liveBql.ty_le_thue}% (<strong>${(liveBql.thue_2 || 0).toLocaleString('vi-VN')} đ</strong>) → Doanh số tính thu nhập (100%): <strong>${(liveBql.tien_sau_thue || 0).toLocaleString('vi-VN')} đ</strong></div>
-                <div>• Trích chi ${liveBql.ty_le_qlbt}% cho công tác quản lý điều hành: <strong>${(liveBql.quy_qlbt || 0).toLocaleString('vi-VN')} đ</strong> — Tổng hệ số: <strong>${liveBql.tong_he_so}</strong></div>
+                <div>• Trích chi ${liveBql.ty_le_qlbt}% cho công tác quản lý điều hành: <strong>${(liveBql.quy_qlbt || 0).toLocaleString('vi-VN')} đ</strong> — Tổng hệ số: <strong>${liveBql.tong_he_so}</strong> — Đơn giá bình quân: <strong>${Math.round(liveBql.don_gia_he_so || 0).toLocaleString('vi-VN')} đ</strong></div>
             </div>
             <table class="dt">
                 <thead>
@@ -1162,7 +1170,11 @@ export default function DoanhThuQuanLyPanel({
         }
         const { nam, thang } = parsedSelectedYm;
         const mStr = String(thang).padStart(2, '0');
-        exportPagesToLandscapePdf(buildBqlPagesHtml(), `Chi_Ban_Quan_Ly_35_Thang_${mStr}_${nam}.pdf`, 1180);
+        exportPagesToLandscapePdf(
+            buildBqlPagesHtml(),
+            `Chi hỗ trợ Ban quản lý phục vụ bán trú (35%) - Tháng ${mStr}-${nam}.pdf`,
+            1180
+        );
     };
 
     const handlePrintBql = () => {
@@ -1224,8 +1236,8 @@ export default function DoanhThuQuanLyPanel({
             ['', 'Số tiền bằng chữ:', docSoThanhChu(liveGvcn.tongLanh)],
         ];
         const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), `GVCN_T${mStr}_${nam}`);
-        XLSX.writeFile(wb, `Bang_Chi_GVCN_Ban_Tru_Thang_${mStr}_${nam}.xlsx`);
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), `Chi GVCN - T${mStr}-${nam}`);
+        XLSX.writeFile(wb, `Bảng chi GVCN công tác quản lý học sinh bán trú - Tháng ${mStr}-${nam}.xlsx`);
     };
 
     const buildGvcnPagesHtml = () => {
@@ -1336,7 +1348,11 @@ export default function DoanhThuQuanLyPanel({
         }
         const { nam, thang } = parsedSelectedYm;
         const mStr = String(thang).padStart(2, '0');
-        exportPagesToLandscapePdf(buildGvcnPagesHtml(), `Bang_Chi_GVCN_Ban_Tru_Thang_${mStr}_${nam}.pdf`, 1200);
+        exportPagesToLandscapePdf(
+            buildGvcnPagesHtml(),
+            `Bảng chi GVCN công tác quản lý học sinh bán trú - Tháng ${mStr}-${nam}.pdf`,
+            1200
+        );
     };
 
     const handlePrintGvcn = () => {
@@ -2034,11 +2050,11 @@ export default function DoanhThuQuanLyPanel({
                                 <div style={{ fontSize: '1.02rem', fontWeight: 800, color: '#0f172a' }}>{liveBql.tong_he_so}</div>
                             </div>
                             <div
-                                title={`Chỉ hiển thị trên màn hình: Đơn giá = Quỹ QLĐH (${liveBql.ty_le_qlbt}%) / ${liveBql.tong_he_so || 16.5} — nhân với Hệ số từng người`}
+                                title={`Đơn giá bình quân = Quỹ QLĐH (${liveBql.ty_le_qlbt}%) / ${liveBql.tong_he_so || 16.5} — nhân với Hệ số từng người`}
                                 style={{ background: '#ede9fe', border: '1px solid #c4b5fd', borderRadius: 8, padding: '3px 10px' }}
                             >
                                 <div style={{ fontSize: '0.7rem', color: '#5b21b6', fontWeight: 700 }}>
-                                    ĐƠN GIÁ (/ {liveBql.tong_he_so || 16.5})
+                                    ĐƠN GIÁ BÌNH QUÂN (/ {liveBql.tong_he_so || 16.5})
                                 </div>
                                 <div style={{ fontSize: '1.02rem', fontWeight: 900, color: '#4c1d95' }}>
                                     {Math.round(liveBql.don_gia_he_so || 0).toLocaleString('vi-VN')} đ
