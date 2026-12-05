@@ -583,10 +583,22 @@
   font-weight: 400 !important;
 }
 
+.thct-table td.thct-cell-carried-onetime {
+  background-color: #f0fdf4 !important;
+  color: #65a30d !important;
+  font-weight: 500 !important;
+}
+
 .thct-cell-amount-strike {
   text-decoration: line-through;
   color: #94a3b8;
   font-weight: 400;
+}
+
+.thct-table td.thct-cell-carried-onetime .thct-cell-amount-strike {
+  color: #65a30d;
+  opacity: 0.78;
+  font-style: italic;
 }
 
 .thct-table tbody td.money-cell:hover {

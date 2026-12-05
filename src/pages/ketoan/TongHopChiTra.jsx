@@ -1530,9 +1530,14 @@ export default function TongHopChiTra() {
       cellClass += ' direct-cell';
     }
 
+    const isCarriedOneTime =
+      !isCellSelected &&
+      rawAmount > 0 &&
+      (ct?.nguon_cap_nhat === 'ke_thua_mot_lan' || (isDirectEntryCategory(col) && effectiveTanSuat !== 'dinh_ky'));
+
     // Chỉ tô màu nổi bật khi đang được tích chọn và có số tiền > 0
     if (!isCellSelected && rawAmount > 0) {
-      cellClass += ' thct-cell-unchecked';
+      cellClass += isCarriedOneTime ? ' thct-cell-unchecked thct-cell-carried-onetime' : ' thct-cell-unchecked';
     } else if (amount > 0) {
       if ((isVuQuocPhong || isHuynhDucVinh) && col.ma_khoan_chi === 'gs_ban_tru') {
         // Vũ Quốc Phong và Huỳnh Đức Vịnh trực giám sát bán trú đều tô vàng
@@ -1567,7 +1572,9 @@ export default function TongHopChiTra() {
 
     let tooltip;
     if (!isCellSelected && rawAmount > 0) {
-      const mainInfo = `${recipient.ho_ten} | ${col.ten_khoan_chi}: ĐÃ BỎ CHỌN (${formatVND(rawAmount)})\n• Không tính vào Tổng cộng, In, Xuất PDF/Excel và Chốt kỳ\n• Nhấn vào ô để tích chọn lại`;
+      const mainInfo = isCarriedOneTime
+        ? `${recipient.ho_ten} | ${col.ten_khoan_chi}: KHOẢN 1 LẦN KỲ TRƯỚC (${formatVND(rawAmount)} — KHÔNG TÍNH)\n• Hiển thị đối chiếu từ kỳ trước, kỳ này tạm tính 0 đ\n• Không cộng vào Tổng cộng, In, Xuất PDF/Excel và Chốt kỳ\n• Nhấn vào ô để xem chi tiết hoặc tích chọn nếu chi lại kỳ này`
+        : `${recipient.ho_ten} | ${col.ten_khoan_chi}: ĐÃ BỎ CHỌN (${formatVND(rawAmount)})\n• Không tính vào Tổng cộng, In, Xuất PDF/Excel và Chốt kỳ\n• Nhấn vào ô để tích chọn lại`;
       tooltip = hasNote ? `${customNote}\n────────────────────────\n${mainInfo}` : mainInfo;
     } else if (isDirectEntryCategory(col)) {
       const tanSuatLabel = effectiveTanSuat === 'dinh_ky'
@@ -2483,7 +2490,16 @@ export default function TongHopChiTra() {
                               name="cell_tan_suat"
                               value="dinh_ky"
                               checked={cellForm.tan_suat === 'dinh_ky'}
-                              onChange={() => setCellForm({ ...cellForm, tan_suat: 'dinh_ky' })}
+                              onChange={() =>
+                                setCellForm({
+                                  ...cellForm,
+                                  tan_suat: 'dinh_ky',
+                                  duoc_chon:
+                                    editingCell.cellData?.nguon_cap_nhat === 'ke_thua_mot_lan'
+                                      ? true
+                                      : cellForm.duoc_chon,
+                                })
+                              }
                               style={{ accentColor: '#dc2626', width: '16px', height: '16px', cursor: 'pointer', flexShrink: 0, margin: 0 }}
                             />
                             <div style={{ lineHeight: 1.25 }}>
@@ -2497,7 +2513,7 @@ export default function TongHopChiTra() {
                           </label>
 
                           <label
-                            title="Một lần (1 lần): Khoản phát sinh đột xuất (màu xanh). Sang kỳ khác tự động về 0 đ."
+                            title="Một lần (1 lần): Khoản phát sinh đột xuất (màu xanh). Sang kỳ sau vẫn hiển thị mờ để theo dõi nhưng tự động bỏ tính (0 đ)."
                             style={{
                               display: 'flex',
                               alignItems: 'center',
@@ -2611,26 +2627,33 @@ export default function TongHopChiTra() {
                   <label
                     style={{
                       display: 'flex',
-                      alignItems: 'center',
+                      alignItems: 'flex-start',
                       gap: '8px',
                       marginBottom: '10px',
                       padding: '8px 10px',
                       borderRadius: '6px',
-                      background: cellForm.duoc_chon !== false ? '#f0fdf4' : '#f8fafc',
-                      border: `1px solid ${cellForm.duoc_chon !== false ? '#bbf7d0' : '#cbd5e1'}`,
+                      background: cellForm.duoc_chon !== false ? '#f0fdf4' : '#fffbeb',
+                      border: `1px solid ${cellForm.duoc_chon !== false ? '#bbf7d0' : '#fde68a'}`,
                       cursor: 'pointer',
                       fontSize: '0.84rem',
                       fontWeight: 600,
-                      color: cellForm.duoc_chon !== false ? '#166534' : '#64748b',
+                      color: cellForm.duoc_chon !== false ? '#166534' : '#92400e',
                     }}
                   >
                     <input
                       type="checkbox"
                       checked={cellForm.duoc_chon !== false}
                       onChange={(e) => setCellForm({ ...cellForm, duoc_chon: e.target.checked })}
-                      style={{ width: 15, height: 15, accentColor: '#16a34a', cursor: 'pointer', margin: 0 }}
+                      style={{ width: 15, height: 15, marginTop: 2, accentColor: '#16a34a', cursor: 'pointer', flexShrink: 0 }}
                     />
-                    <span>Tính khoản chi này vào Tổng cộng, In &amp; Xuất báo cáo</span>
+                    <div style={{ lineHeight: 1.35 }}>
+                      <div>Tính khoản chi này vào Tổng cộng, In &amp; Xuất báo cáo</div>
+                      {cellForm.duoc_chon === false && editingCell.cellData?.nguon_cap_nhat === 'ke_thua_mot_lan' && (
+                        <div style={{ fontSize: '0.75rem', fontWeight: 500, color: '#b45309', marginTop: 2 }}>
+                          Khoản chi 1 lần của kỳ trước (đang hiển thị để theo dõi, không tính tiền — tích chọn ô này nếu chi lại trong kỳ hiện tại).
+                        </div>
+                      )}
+                    </div>
                   </label>
                 )}
 
