@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Navigate } from 'react-router-dom';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
@@ -6,6 +6,7 @@ import api from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
 import { docSoThanhChu, formatDateDMY, formatVND, formatDonGia, formatTien } from '../../utils/stringUtils';
 import { resolveSchoolInfo } from '../../utils/schoolInfo';
+import DoanhThuQuanLyPanel from './DoanhThuQuanLyPanel';
 import './TongHopChiTra.css';
 
 // Helper hiển thị tần suất chi bằng tiếng Việt
@@ -83,6 +84,7 @@ export default function TongHopChiTra() {
     const [searchName, setSearchName] = useState('');
     const [isExportingPDF, setIsExportingPDF] = useState(false);
     const [namHoc, setNamHoc] = useState('2026-2027');
+    const [activeMainTab, setActiveMainTab] = useState('chi_tra_truc');
 
     // Modals
     const [showCreateModal, setShowCreateModal] = useState(false);
@@ -111,6 +113,15 @@ export default function TongHopChiTra() {
 
     const [showCellEditModal, setShowCellEditModal] = useState(false);
     const [editingCell, setEditingCell] = useState(null);
+    const cellPrimaryInputRef = useRef(null);
+    const [cellMoneyFocused, setCellMoneyFocused] = useState(false);
+    const [cellMoneyRaw, setCellMoneyRaw] = useState('');
+    const [cellMoneyTouched, setCellMoneyTouched] = useState(false);
+    const [cellMoneyPrev, setCellMoneyPrev] = useState(0);
+    const [cellDaysFocused, setCellDaysFocused] = useState(false);
+    const [cellDaysRaw, setCellDaysRaw] = useState('');
+    const [cellDaysTouched, setCellDaysTouched] = useState(false);
+    const [cellDaysPrev, setCellDaysPrev] = useState(0);
     const [cellForm, setCellForm] = useState({
         so_ngay: 0,
         don_gia: 0,
@@ -121,6 +132,16 @@ export default function TongHopChiTra() {
         duoc_chon: true,
         ghi_chu: '',
     });
+
+    useEffect(() => {
+        if (!showCellEditModal) return undefined;
+        const raf = requestAnimationFrame(() => {
+            if (cellPrimaryInputRef.current) {
+                cellPrimaryInputRef.current.focus();
+            }
+        });
+        return () => cancelAnimationFrame(raf);
+    }, [showCellEditModal]);
 
     // Inline edit cho Số tài khoản & Ghi chú của từng nhân sự
     const [editingRecipientCell, setEditingRecipientCell] = useState(null);
@@ -884,6 +905,14 @@ export default function TongHopChiTra() {
             duoc_chon: ct.duoc_chon !== false,
             ghi_chu: ct.ghi_chu || '',
         });
+        setCellMoneyPrev(initialSoTienNhap);
+        setCellMoneyRaw('');
+        setCellMoneyTouched(false);
+        setCellMoneyFocused(false);
+        setCellDaysPrev(initialSoNgay);
+        setCellDaysRaw('');
+        setCellDaysTouched(false);
+        setCellDaysFocused(false);
 
         setShowCellEditModal(true);
     };
@@ -1713,6 +1742,71 @@ export default function TongHopChiTra() {
 
     return (
         <div className="thct-container">
+            {/* ─── THANH CHUYỂN TAB KẾ TOÁN BÁN TRÚ (CHỈ SUPER ADMIN & KẾ TOÁN) ─── */}
+            <div
+                style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    flexWrap: 'wrap',
+                    flexShrink: 0,
+                    background: '#ffffff',
+                    padding: '5px 10px',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
+                    marginBottom: '6px',
+                }}
+            >
+                {[
+                    { id: 'chi_tra_truc', icon: 'fas fa-file-invoice-dollar', label: 'Chi trả trực & Công tác bán trú', color: '#0284c7' },
+                    { id: 'doanh_thu', icon: 'fas fa-coins', label: 'Doanh thu & Cân đối', color: '#0369a1' },
+                    { id: 'bql_35', icon: 'fas fa-sitemap', label: 'Ban Quản lý (35%)', color: '#6d28d9' },
+                    { id: 'gvcn', icon: 'fas fa-chalkboard-teacher', label: 'Chi GVCN cuối tháng', color: '#0f766e' },
+                ].map((tab) => {
+                    const isActive = activeMainTab === tab.id;
+                    return (
+                        <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setActiveMainTab(tab.id)}
+                            style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '7px',
+                                padding: '7px 14px',
+                                borderRadius: '8px',
+                                fontSize: '0.86rem',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                transition: 'all 0.15s ease',
+                                border: isActive ? `1.5px solid ${tab.color}` : '1px solid transparent',
+                                background: isActive ? `${tab.color}14` : '#f8fafc',
+                                color: isActive ? tab.color : '#475569',
+                            }}
+                        >
+                            <i className={tab.icon}></i>
+                            {tab.label}
+                        </button>
+                    );
+                })}
+            </div>
+
+            <div style={{ display: activeMainTab !== 'chi_tra_truc' ? 'contents' : 'none' }}>
+                <DoanhThuQuanLyPanel
+                    activeSubTab={activeMainTab === 'chi_tra_truc' ? 'doanh_thu' : activeMainTab}
+                    onSwitchMainTab={setActiveMainTab}
+                    namHoc={namHoc}
+                    systemStatus={systemStatus}
+                    user={user}
+                    notifySuccess={notifySuccess}
+                    notifyError={notifyError}
+                    notifyWarning={notifyWarning}
+                />
+            </div>
+
+            {activeMainTab === 'chi_tra_truc' && (
+                <>
             {/* ─── THANH ĐIỀU KHIỂN TINH GỌN (2 HÀNG CÂN ĐỐI) ─── */}
             <div className="thct-toolbar-compact">
                 {/* HÀNG 1: Tiêu đề + Bộ chọn Kỳ + Trạng thái ──── Chỉ số tài chính tổng hợp */}
@@ -2106,6 +2200,8 @@ export default function TongHopChiTra() {
                     </div>
                 )}
             </div>
+                </>
+            )}
 
             {/* ─── MODAL: Tạo kỳ mới ─── */}
             {showCreateModal && (
@@ -2434,13 +2530,50 @@ export default function TongHopChiTra() {
                                                     <div className="thct-form-group">
                                                         <label>Số ngày thực hiện *</label>
                                                         <input
-                                                            type="number"
-                                                            step="1"
-                                                            min="0"
-                                                            required
+                                                            ref={cellPrimaryInputRef}
+                                                            type="text"
+                                                            inputMode="numeric"
                                                             className="thct-form-input"
-                                                            value={cellForm.so_ngay !== undefined && cellForm.so_ngay !== null ? Math.round(Number(cellForm.so_ngay)) : 0}
-                                                            onChange={(e) => setCellForm({ ...cellForm, so_ngay: Math.max(0, parseInt(e.target.value, 10) || 0) })}
+                                                            placeholder={
+                                                                cellDaysFocused
+                                                                    ? cellDaysPrev > 0
+                                                                        ? String(cellDaysPrev)
+                                                                        : '0'
+                                                                    : '0'
+                                                            }
+                                                            value={
+                                                                cellDaysFocused
+                                                                    ? cellDaysRaw
+                                                                    : cellForm.so_ngay === '' || cellForm.so_ngay === 0
+                                                                        ? ''
+                                                                        : String(Math.round(Number(cellForm.so_ngay)))
+                                                            }
+                                                            onFocus={() => {
+                                                                setCellDaysPrev(Math.round(Number(cellForm.so_ngay) || 0));
+                                                                setCellDaysFocused(true);
+                                                                setCellDaysRaw('');
+                                                                setCellDaysTouched(false);
+                                                            }}
+                                                            onKeyDown={(e) => {
+                                                                if ((e.key === 'Backspace' || e.key === 'Delete') && cellDaysRaw === '') {
+                                                                    setCellDaysTouched(true);
+                                                                    setCellDaysPrev(0);
+                                                                    setCellForm((prev) => ({ ...prev, so_ngay: 0 }));
+                                                                }
+                                                            }}
+                                                            onChange={(e) => {
+                                                                const digits = e.target.value.replace(/\D/g, '');
+                                                                const num = digits ? Math.max(0, parseInt(digits, 10) || 0) : 0;
+                                                                setCellDaysTouched(true);
+                                                                setCellDaysRaw(digits);
+                                                                setCellForm((prev) => ({ ...prev, so_ngay: num }));
+                                                            }}
+                                                            onBlur={() => {
+                                                                setCellDaysFocused(false);
+                                                                if (!cellDaysTouched) {
+                                                                    setCellForm((prev) => ({ ...prev, so_ngay: cellDaysPrev }));
+                                                                }
+                                                            }}
                                                         />
                                                     </div>
                                                     <div className="thct-form-group">
@@ -2507,10 +2640,16 @@ export default function TongHopChiTra() {
                                             </div>
                                             <div style={{ height: '48px', display: 'flex', alignItems: 'stretch' }}>
                                                 <input
-                                                    type="number"
-                                                    step="1000"
-                                                    min="0"
-                                                    required
+                                                    ref={cellPrimaryInputRef}
+                                                    type="text"
+                                                    inputMode="numeric"
+                                                    placeholder={
+                                                        cellMoneyFocused
+                                                            ? cellMoneyPrev > 0
+                                                                ? cellMoneyPrev.toLocaleString('vi-VN')
+                                                                : '0'
+                                                            : '0'
+                                                    }
                                                     className="thct-form-input"
                                                     style={{
                                                         width: '100%',
@@ -2518,13 +2657,47 @@ export default function TongHopChiTra() {
                                                         padding: '0 12px',
                                                         fontSize: '0.95rem',
                                                         fontWeight: 700,
+                                                        fontVariantNumeric: 'tabular-nums',
                                                         color: '#1e3a8a',
                                                         borderRadius: '8px',
                                                         border: '1.5px solid #cbd5e1',
                                                         boxSizing: 'border-box',
                                                     }}
-                                                    value={cellForm.so_tien_nhap}
-                                                    onChange={(e) => setCellForm({ ...cellForm, so_tien_nhap: parseFloat(e.target.value) || 0 })}
+                                                    value={
+                                                        cellMoneyFocused
+                                                            ? cellMoneyRaw
+                                                            : cellForm.so_tien_nhap === 0 || cellForm.so_tien_nhap === ''
+                                                                ? ''
+                                                                : Number(cellForm.so_tien_nhap).toLocaleString('vi-VN')
+                                                    }
+                                                    onFocus={() => {
+                                                        setCellMoneyPrev(Number(cellForm.so_tien_nhap) || 0);
+                                                        setCellMoneyFocused(true);
+                                                        setCellMoneyRaw('');
+                                                        setCellMoneyTouched(false);
+                                                    }}
+                                                    onKeyDown={(e) => {
+                                                        if ((e.key === 'Backspace' || e.key === 'Delete') && cellMoneyRaw === '') {
+                                                            setCellMoneyTouched(true);
+                                                            setCellMoneyPrev(0);
+                                                            setCellForm((prev) => ({ ...prev, so_tien_nhap: 0 }));
+                                                        }
+                                                    }}
+                                                    onChange={(e) => {
+                                                        const digits = e.target.value.replace(/\D/g, '');
+                                                        const num = digits ? Math.max(0, parseInt(digits, 10) || 0) : 0;
+                                                        setCellMoneyTouched(true);
+                                                        setCellMoneyRaw(
+                                                            digits === '' ? '' : num === 0 ? '0' : num.toLocaleString('vi-VN')
+                                                        );
+                                                        setCellForm((prev) => ({ ...prev, so_tien_nhap: num }));
+                                                    }}
+                                                    onBlur={() => {
+                                                        setCellMoneyFocused(false);
+                                                        if (!cellMoneyTouched) {
+                                                            setCellForm((prev) => ({ ...prev, so_tien_nhap: cellMoneyPrev }));
+                                                        }
+                                                    }}
                                                 />
                                             </div>
                                         </div>
