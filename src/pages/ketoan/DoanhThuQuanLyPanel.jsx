@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import * as XLSX from 'xlsx';
+import html2canvas from 'html2canvas';
+import { jsPDF } from 'jspdf';
 import api from '../../services/api';
 import { docSoThanhChu, formatDateDMY, formatTien } from '../../utils/stringUtils';
 import { resolveSchoolInfo } from '../../utils/schoolInfo';
@@ -257,6 +259,7 @@ export default function DoanhThuQuanLyPanel({
     const [savingGvcn, setSavingGvcn] = useState(false);
     const [dirtyGvcn, setDirtyGvcn] = useState(false);
     const [gvcnApplyFuture, setGvcnApplyFuture] = useState(true);
+    const [exportingPdf, setExportingPdf] = useState(false);
 
     // ─── 1. Tải dữ liệu Bảng 1 (Doanh thu tổng quan) ─────────────────────────
     const fetchOverview = useCallback(async () => {
@@ -781,8 +784,117 @@ export default function DoanhThuQuanLyPanel({
         XLSX.writeFile(wb, `Doanh_Thu_Ban_Tru_${namHoc}.xlsx`);
     };
 
-    const handleExportDoanhThuPDF = () => {
-        if (!liveOverview) return;
+    const SCOPED_REPORT_STYLE = `
+        <style>
+            .dt-pdf-root { font-family:'Times New Roman',Times,serif; font-size:10pt; color:#000; background:#fff; width:100%; box-sizing:border-box; }
+            .dt-pdf-root * { box-sizing:border-box; }
+            .dt-pdf-root .tc { text-align:center; }
+            .dt-pdf-root .tr { text-align:right; }
+            .dt-pdf-root .tl { text-align:left; padding-left:6px; }
+            .dt-pdf-root table.hdr { width:100%; border:none; border-collapse:collapse; }
+            .dt-pdf-root table.dt { width:100%; border-collapse:collapse; margin-top:8px; }
+            .dt-pdf-root table.dt th, .dt-pdf-root table.dt td { border:1px solid #000; padding:4.5px 5px; font-size:9pt; line-height:1.25; vertical-align:middle; }
+            .dt-pdf-root table.dt th { background:#e2efda; text-align:center; font-weight:bold; }
+            .dt-pdf-root table.dt th.yw { background:#fef08a; }
+            .dt-pdf-root table.dt th.bl { background:#dbeafe; }
+        </style>
+    `;
+
+    const exportPagesToLandscapePdf = async (pagesHtml, fileName, renderWidthPx = 1260) => {
+        if (exportingPdf || !pagesHtml || pagesHtml.length === 0) return;
+        setExportingPdf(true);
+        let container = null;
+        try {
+            container = document.createElement('div');
+            container.style.position = 'fixed';
+            container.style.left = '0';
+            container.style.top = '0';
+            container.style.width = `${renderWidthPx}px`;
+            container.style.padding = '14px 18px';
+            container.style.background = '#ffffff';
+            container.style.zIndex = '-9999';
+            container.style.pointerEvents = 'none';
+            container.style.boxSizing = 'border-box';
+            document.body.appendChild(container);
+
+            const pdf = new jsPDF({
+                unit: 'mm',
+                format: 'a4',
+                orientation: 'landscape',
+                compress: true,
+            });
+
+            const pageW = 297;
+            const pageH = 210;
+            const marginX = 5;
+            const marginY = 5;
+            const maxW = pageW - marginX * 2;
+            const maxH = pageH - marginY * 2;
+
+            for (let i = 0; i < pagesHtml.length; i++) {
+                if (i > 0) pdf.addPage('a4', 'landscape');
+                container.style.width = `${renderWidthPx}px`;
+                container.innerHTML = `${SCOPED_REPORT_STYLE}<div class="dt-pdf-root">${pagesHtml[i]}</div>`;
+                await new Promise((r) => setTimeout(r, 100));
+                const actualW = Math.max(renderWidthPx, container.scrollWidth);
+                if (actualW !== renderWidthPx) container.style.width = `${actualW}px`;
+
+                const canvas = await html2canvas(container, {
+                    scale: 2.2,
+                    useCORS: true,
+                    logging: false,
+                    backgroundColor: '#ffffff',
+                    width: actualW,
+                    windowWidth: actualW,
+                });
+
+                const imgData = canvas.toDataURL('image/jpeg', 0.98);
+                let targetW = maxW;
+                let targetH = (canvas.height * maxW) / canvas.width;
+                if (targetH > maxH) {
+                    targetH = maxH;
+                    targetW = (canvas.width * maxH) / canvas.height;
+                }
+                const xOffset = (pageW - targetW) / 2;
+                pdf.addImage(imgData, 'JPEG', xOffset, marginY, targetW, targetH, undefined, 'FAST');
+            }
+
+            pdf.save(fileName);
+        } catch (err) {
+            notifyError(err.message || 'Không thể tạo file PDF', 'Lỗi xuất PDF');
+        } finally {
+            if (container && container.parentNode) {
+                container.parentNode.removeChild(container);
+            }
+            setExportingPdf(false);
+        }
+    };
+
+    const openLandscapePrintPages = (title, pagesHtml) => {
+        if (!pagesHtml || pagesHtml.length === 0) return;
+        const w = window.open('', '_blank');
+        if (!w) return notifyWarning('Trình duyệt đang chặn cửa sổ in (popup).', 'Chặn popup');
+        const bodyPages = pagesHtml
+            .map(
+                (p, idx) =>
+                    `<div class="dt-pdf-root" style="${idx < pagesHtml.length - 1 ? 'page-break-after:always;' : ''}">${p}</div>`
+            )
+            .join('');
+        w.document.write(`<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>${title}</title>
+            ${SCOPED_REPORT_STYLE}
+            <style>
+                @page { size: A4 landscape; margin: 6mm 8mm; }
+                html, body { margin:0; padding:0; width:100%; background:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+                @media screen { body { padding: 14px 18px; } }
+            </style>
+        </head><body>${bodyPages}
+        <script>window.onload=function(){setTimeout(function(){window.focus();window.print();},300);};</script>
+        </body></html>`);
+        w.document.close();
+    };
+
+    const buildDoanhThuPagesHtml = () => {
+        if (!liveOverview) return [];
         const { rows, totals, cfg } = liveOverview;
         const si = resolveSchoolInfo(systemStatus);
         const now = new Date();
@@ -795,10 +907,7 @@ export default function DoanhThuQuanLyPanel({
             <td class="tr">${formatSignedMoney(totals.ton_dau)}</td>
         </tr>`;
         rows.forEach((r) => {
-            const active =
-                r.so_hs_thuc_thu ||
-                r.tien_thu_thuc_te ||
-                r.cong_chi;
+            const active = r.so_hs_thuc_thu || r.tien_thu_thuc_te || r.cong_chi;
             tbody += `<tr>
                 <td class="tc" style="font-weight:bold;">${r.short_label}</td>
                 <td class="tc">${r.so_hs_cuoi_thang || ''}</td>
@@ -835,77 +944,71 @@ export default function DoanhThuQuanLyPanel({
             <td class="tr">${formatSignedMoney(totals.so_du_luy_ke)}</td>
         </tr>`;
 
-        const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Bảng Doanh Thu Bán Trú ${namHoc}</title>
-        <style>
-            * { margin:0; padding:0; box-sizing:border-box; }
-            body { font-family:'Times New Roman',Times,serif; font-size:9.5pt; color:#000; padding:10px 12px; }
-            .tc { text-align:center; } .tr { text-align:right; } .tl { text-align:left; }
-            table.dt { width:100%; border-collapse:collapse; margin-top:8px; }
-            table.dt th, table.dt td { border:1px solid #000; padding:4px 5px; font-size:8.6pt; }
-            table.dt th { background:#ececec; text-align:center; font-weight:bold; }
-            @page { size: A4 landscape; margin: 0.8cm 1cm; }
-            @media print { body { padding:0; -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
-        </style></head><body>
-        <table style="width:100%;border:none;"><tr>
-            <td style="width:50%;text-align:center;vertical-align:top;">
-                <div style="font-size:10pt;">SỞ GIÁO DỤC VÀ ĐÀO TẠO TP. HỒ CHÍ MINH</div>
-                ${si.tenTruongHeaderBlockHtml}
-            </td>
-            <td style="width:50%;text-align:center;vertical-align:top;">
-                <div style="font-size:10pt;font-weight:bold;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
-                <div style="font-size:10pt;font-weight:bold;text-decoration:underline;">Độc lập - Tự do - Hạnh phúc</div>
-            </td>
-        </tr></table>
-        <div style="text-align:center;margin:10px 0 6px;">
-            <h2 style="font-size:13.5pt;font-weight:bold;">BẢNG TỔNG HỢP DOANH THU VÀ CÂN ĐỐI CHI PHỤC VỤ BÁN TRÚ</h2>
-            <div style="font-size:10pt;margin-top:3px;">Năm học: <strong>${namHoc}</strong> — Mức thu: <strong>${(cfg.don_gia_ban_tru || 250000).toLocaleString('vi-VN')} đ/HS/tháng</strong></div>
-        </div>
-        <table class="dt">
-            <thead>
-                <tr>
-                    <th rowspan="2">Tháng</th>
-                    <th rowspan="2">SL HS tham gia bán trú</th>
-                    <th rowspan="2">Dự Kiến HS</th>
-                    <th rowspan="2">DK DOANH THU</th>
-                    <th rowspan="2">THUẾ ${cfg.ty_le_thue ?? 2}%</th>
-                    <th rowspan="2">Doanh số tính thu nhập (quy đổi 100%)</th>
-                    <th rowspan="2">QLBT (${cfg.ty_le_qlbt || 35}%)</th>
-                    <th rowspan="2">DVPVBT (${100 - (cfg.ty_le_qlbt || 35)}%)</th>
-                    <th colspan="3">DVPVBT (${100 - (cfg.ty_le_qlbt || 35)}%)</th>
-                    <th rowspan="2">Cộng chi</th>
-                    <th rowspan="2">CÒN LẠI</th>
-                </tr>
-                <tr>
-                    <th>Chi BP trực tiếp</th>
-                    <th>Chi GVCN</th>
-                    <th>CHI KHÁC (TVBT, VSBT)</th>
-                </tr>
-            </thead>
-            <tbody>${tbody}</tbody>
-        </table>
-        <div style="display:flex;justify-content:space-between;margin-top:16px;page-break-inside:avoid;">
-            <div style="flex:1;text-align:center;">
-                <div style="height:18px;"></div>
-                <div style="font-weight:bold;">PHỤ TRÁCH KẾ TOÁN</div>
-                <div style="font-style:italic;font-size:9.5pt;">(Ký, ghi rõ họ tên)</div>
-                <div style="height:52px;"></div>
-                <div style="font-weight:bold;">${keToanSigner}</div>
+        return [
+            `<table class="hdr"><tr>
+                <td style="width:50%;text-align:center;vertical-align:top;">
+                    <div style="font-size:10pt;">SỞ GIÁO DỤC VÀ ĐÀO TẠO TP. HỒ CHÍ MINH</div>
+                    ${si.tenTruongHeaderBlockHtml}
+                </td>
+                <td style="width:50%;text-align:center;vertical-align:top;">
+                    <div style="font-size:10pt;font-weight:bold;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+                    <div style="font-size:10pt;font-weight:bold;text-decoration:underline;">Độc lập - Tự do - Hạnh phúc</div>
+                </td>
+            </tr></table>
+            <div style="text-align:center;margin:10px 0 6px;">
+                <div style="font-size:13.5pt;font-weight:bold;">BẢNG TỔNG HỢP DOANH THU VÀ CÂN ĐỐI CHI PHỤC VỤ BÁN TRÚ</div>
+                <div style="font-size:10pt;margin-top:3px;">Năm học: <strong>${namHoc}</strong> — Mức thu: <strong>${(cfg.don_gia_ban_tru || 250000).toLocaleString('vi-VN')} đ/HS/tháng</strong></div>
             </div>
-            <div style="flex:1;text-align:center;">
-                <div style="font-style:italic;height:18px;">${dateFooter}</div>
-                <div style="font-weight:bold;">${si.chucVuKyUpper}</div>
-                <div style="font-style:italic;font-size:9.5pt;">(Ký, ghi rõ họ tên)</div>
-                <div style="height:52px;"></div>
-                <div style="font-weight:bold;">${si.nguoiKy}</div>
-            </div>
-        </div>
-        <script>window.onload=function(){setTimeout(window.print,350);}</script>
-        </body></html>`;
+            <table class="dt">
+                <thead>
+                    <tr>
+                        <th rowspan="2">Tháng</th>
+                        <th rowspan="2">SL HS tham gia bán trú</th>
+                        <th rowspan="2">Dự Kiến HS</th>
+                        <th rowspan="2">DK DOANH THU</th>
+                        <th rowspan="2">THUẾ ${cfg.ty_le_thue ?? 2}%</th>
+                        <th rowspan="2">Doanh số tính thu nhập (quy đổi 100%)</th>
+                        <th rowspan="2" class="yw">QLBT (${cfg.ty_le_qlbt || 35}%)</th>
+                        <th rowspan="2" class="yw">DVPVBT (${100 - (cfg.ty_le_qlbt || 35)}%)</th>
+                        <th colspan="3" class="yw">DVPVBT (${100 - (cfg.ty_le_qlbt || 35)}%)</th>
+                        <th rowspan="2" class="bl">Cộng chi</th>
+                        <th rowspan="2">CÒN LẠI</th>
+                    </tr>
+                    <tr>
+                        <th class="yw">Chi BP trực tiếp</th>
+                        <th class="yw">Chi GVCN</th>
+                        <th class="yw">CHI KHÁC (TVBT, VSBT)</th>
+                    </tr>
+                </thead>
+                <tbody>${tbody}</tbody>
+            </table>
+            <div style="display:flex;justify-content:space-between;margin-top:16px;">
+                <div style="flex:1;text-align:center;">
+                    <div style="height:18px;"></div>
+                    <div style="font-weight:bold;">PHỤ TRÁCH KẾ TOÁN</div>
+                    <div style="font-style:italic;font-size:9.5pt;">(Ký, ghi rõ họ tên)</div>
+                    <div style="height:50px;"></div>
+                    <div style="font-weight:bold;">${keToanSigner}</div>
+                </div>
+                <div style="flex:1;text-align:center;">
+                    <div style="font-style:italic;height:18px;">${dateFooter}</div>
+                    <div style="font-weight:bold;">${si.chucVuKyUpper}</div>
+                    <div style="font-style:italic;font-size:9.5pt;">(Ký, ghi rõ họ tên)</div>
+                    <div style="height:50px;"></div>
+                    <div style="font-weight:bold;">${si.nguoiKy}</div>
+                </div>
+            </div>`,
+        ];
+    };
 
-        const w = window.open('', '_blank');
-        if (!w) return notifyWarning('Trình duyệt đang chặn cửa sổ in (popup).', 'Chặn popup');
-        w.document.write(html);
-        w.document.close();
+    const handleExportDoanhThuPDF = () => {
+        if (!liveOverview) return;
+        exportPagesToLandscapePdf(buildDoanhThuPagesHtml(), `Doanh_Thu_Ban_Tru_${namHoc}.pdf`, 1280);
+    };
+
+    const handlePrintDoanhThu = () => {
+        if (!liveOverview) return;
+        openLandscapePrintPages(`Bảng Doanh Thu Bán Trú ${namHoc}`, buildDoanhThuPagesHtml());
     };
 
     const handleExportBqlExcel = () => {
@@ -971,10 +1074,7 @@ export default function DoanhThuQuanLyPanel({
         XLSX.writeFile(wb, `Chi_Ban_Quan_Ly_35_Thang_${mStr}_${nam}.xlsx`);
     };
 
-    const handleExportBqlPDF = () => {
-        if (bqlData && bqlData.can_export === false) {
-            return notifyError(bqlData.export_block_reason, 'Chưa đủ điều kiện xuất báo cáo');
-        }
+    const buildBqlPagesHtml = () => {
         const { nam, thang } = parsedSelectedYm;
         const mStr = String(thang).padStart(2, '0');
         const si = resolveSchoolInfo(systemStatus, { nam, thang });
@@ -996,81 +1096,82 @@ export default function DoanhThuQuanLyPanel({
             )
             .join('');
 
-        const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Chi Ban Quản Lý T${mStr}/${nam}</title>
-        <style>
-            * { margin:0; padding:0; box-sizing:border-box; }
-            body { font-family:'Times New Roman',Times,serif; font-size:11pt; color:#000; padding:12px 18px; }
-            .tc { text-align:center; } .tr { text-align:right; } .tl { text-align:left; padding-left:6px; }
-            table.dt { width:100%; border-collapse:collapse; margin-top:8px; }
-            table.dt th, table.dt td { border:1px solid #000; padding:5px 6px; font-size:10.5pt; }
-            table.dt th { background:#ececec; text-align:center; font-weight:bold; }
-            @page { size: A4 portrait; margin: 1.2cm 1.2cm 1.2cm 1.8cm; }
-            @media print { body { padding:0; -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
-        </style></head><body>
-        <table style="width:100%;border:none;"><tr>
-            <td style="width:50%;text-align:center;vertical-align:top;">
-                <div style="font-size:10pt;">SỞ GIÁO DỤC VÀ ĐÀO TẠO TP. HỒ CHÍ MINH</div>
-                ${si.tenTruongHeaderBlockHtml}
-            </td>
-            <td style="width:50%;text-align:center;vertical-align:top;">
-                <div style="font-size:10pt;font-weight:bold;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
-                <div style="font-size:10pt;font-weight:bold;text-decoration:underline;">Độc lập - Tự do - Hạnh phúc</div>
-            </td>
-        </tr></table>
-        <div style="text-align:center;margin:14px 0 10px;">
-            <h2 style="font-size:13.5pt;font-weight:bold;">CHI HỖ TRỢ BAN QUẢN LÝ PHỤC VỤ BÁN TRÚ - THÁNG ${mStr}/${nam}</h2>
-        </div>
-        <div style="margin-bottom:8px;line-height:1.6;font-size:10.5pt;">
-            <div>• Tiền thu thực tế trong tháng ${mStr}/${nam} = <strong>${(liveBql.doanh_thu || 0).toLocaleString('vi-VN')} đ</strong> — Trừ thuế ${liveBql.ty_le_thue}% (<strong>${(liveBql.thue_2 || 0).toLocaleString('vi-VN')} đ</strong>) → Còn lại sau thuế (100%): <strong>${(liveBql.tien_sau_thue || 0).toLocaleString('vi-VN')} đ</strong></div>
-            <div>• Trích chi ${liveBql.ty_le_qlbt}% cho công tác quản lý điều hành: <strong>${(liveBql.quy_qlbt || 0).toLocaleString('vi-VN')} đ</strong></div>
-            <div>• Tổng hệ số: <strong>${liveBql.tong_he_so}</strong></div>
-        </div>
-        <table class="dt">
-            <thead>
-                <tr>
-                    <th style="width:38px;">STT</th>
-                    <th>HỌ VÀ TÊN</th>
-                    <th style="width:125px;">NHIỆM VỤ</th>
-                    <th style="width:62px;">HỆ SỐ</th>
-                    <th style="width:115px;">SỐ TIỀN</th>
-                    <th style="width:125px;">SỐ TÀI KHOẢN</th>
-                    <th style="width:90px;">GHI CHÚ</th>
-                </tr>
-            </thead>
-            <tbody>
-                ${tbody}
-                <tr style="background:#ececec;font-weight:bold;">
-                    <td colspan="3" class="tc">Cộng</td>
-                    <td class="tc">${liveBql.tong_he_so}</td>
-                    <td class="tr">${formatTien(liveBql.tong_tien_chi) || '0'}</td>
-                    <td colspan="2"></td>
-                </tr>
-            </tbody>
-        </table>
-        <div style="margin-top:10px;font-size:10.5pt;">Số tiền bằng chữ: <strong><em>${docSoThanhChu(liveBql.tong_tien_chi)}</em></strong></div>
-        <div style="display:flex;justify-content:space-between;margin-top:18px;page-break-inside:avoid;">
-            <div style="flex:1;text-align:center;">
-                <div style="height:18px;"></div>
-                <div style="font-weight:bold;">PHỤ TRÁCH KẾ TOÁN</div>
-                <div style="font-style:italic;font-size:9.5pt;">(Ký, ghi rõ họ tên)</div>
-                <div style="height:54px;"></div>
-                <div style="font-weight:bold;">Trần Thị Hồng Cẩm</div>
+        return [
+            `<table class="hdr"><tr>
+                <td style="width:50%;text-align:center;vertical-align:top;">
+                    <div style="font-size:10pt;">SỞ GIÁO DỤC VÀ ĐÀO TẠO TP. HỒ CHÍ MINH</div>
+                    ${si.tenTruongHeaderBlockHtml}
+                </td>
+                <td style="width:50%;text-align:center;vertical-align:top;">
+                    <div style="font-size:10pt;font-weight:bold;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+                    <div style="font-size:10pt;font-weight:bold;text-decoration:underline;">Độc lập - Tự do - Hạnh phúc</div>
+                </td>
+            </tr></table>
+            <div style="text-align:center;margin:10px 0 8px;">
+                <div style="font-size:13.5pt;font-weight:bold;">CHI HỖ TRỢ BAN QUẢN LÝ PHỤC VỤ BÁN TRÚ - THÁNG ${mStr}/${nam}</div>
             </div>
-            <div style="flex:1;text-align:center;">
-                <div style="font-style:italic;height:18px;">${dateFooter}</div>
-                <div style="font-weight:bold;">${si.chucVuKyUpper}</div>
-                <div style="font-style:italic;font-size:9.5pt;">(Ký, ghi rõ họ tên)</div>
-                <div style="height:54px;"></div>
-                <div style="font-weight:bold;">${si.nguoiKy}</div>
+            <div style="margin-bottom:8px;line-height:1.5;font-size:10pt;">
+                <div>• Doanh thu thực thu tháng ${mStr}/${nam}: <strong>${(liveBql.doanh_thu || 0).toLocaleString('vi-VN')} đ</strong> — Trừ thuế ${liveBql.ty_le_thue}% (<strong>${(liveBql.thue_2 || 0).toLocaleString('vi-VN')} đ</strong>) → Doanh số tính thu nhập (100%): <strong>${(liveBql.tien_sau_thue || 0).toLocaleString('vi-VN')} đ</strong></div>
+                <div>• Trích chi ${liveBql.ty_le_qlbt}% cho công tác quản lý điều hành: <strong>${(liveBql.quy_qlbt || 0).toLocaleString('vi-VN')} đ</strong> — Tổng hệ số: <strong>${liveBql.tong_he_so}</strong></div>
             </div>
-        </div>
-        <script>window.onload=function(){setTimeout(window.print,350);}</script>
-        </body></html>`;
+            <table class="dt">
+                <thead>
+                    <tr>
+                        <th style="width:44px;">STT</th>
+                        <th>HỌ VÀ TÊN</th>
+                        <th style="width:160px;">NHIỆM VỤ</th>
+                        <th style="width:75px;">HỆ SỐ</th>
+                        <th style="width:140px;">SỐ TIỀN</th>
+                        <th style="width:155px;">SỐ TÀI KHOẢN</th>
+                        <th style="width:140px;">GHI CHÚ</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${tbody}
+                    <tr style="background:#e2e8f0;font-weight:bold;">
+                        <td colspan="3" class="tc">Cộng</td>
+                        <td class="tc">${liveBql.tong_he_so}</td>
+                        <td class="tr">${formatTien(liveBql.tong_tien_chi) || '0'}</td>
+                        <td colspan="2"></td>
+                    </tr>
+                </tbody>
+            </table>
+            <div style="margin-top:8px;font-size:10pt;">Số tiền bằng chữ: <strong><em>${docSoThanhChu(liveBql.tong_tien_chi)}</em></strong></div>
+            <div style="display:flex;justify-content:space-between;margin-top:14px;">
+                <div style="flex:1;text-align:center;">
+                    <div style="height:16px;"></div>
+                    <div style="font-weight:bold;">PHỤ TRÁCH KẾ TOÁN</div>
+                    <div style="font-style:italic;font-size:9.5pt;">(Ký, ghi rõ họ tên)</div>
+                    <div style="height:48px;"></div>
+                    <div style="font-weight:bold;">Trần Thị Hồng Cẩm</div>
+                </div>
+                <div style="flex:1;text-align:center;">
+                    <div style="font-style:italic;height:16px;">${dateFooter}</div>
+                    <div style="font-weight:bold;">${si.chucVuKyUpper}</div>
+                    <div style="font-style:italic;font-size:9.5pt;">(Ký, ghi rõ họ tên)</div>
+                    <div style="height:48px;"></div>
+                    <div style="font-weight:bold;">${si.nguoiKy}</div>
+                </div>
+            </div>`,
+        ];
+    };
 
-        const w = window.open('', '_blank');
-        if (!w) return notifyWarning('Trình duyệt đang chặn cửa sổ in (popup).', 'Chặn popup');
-        w.document.write(html);
-        w.document.close();
+    const handleExportBqlPDF = () => {
+        if (bqlData && bqlData.can_export === false) {
+            return notifyError(bqlData.export_block_reason, 'Chưa đủ điều kiện xuất báo cáo');
+        }
+        const { nam, thang } = parsedSelectedYm;
+        const mStr = String(thang).padStart(2, '0');
+        exportPagesToLandscapePdf(buildBqlPagesHtml(), `Chi_Ban_Quan_Ly_35_Thang_${mStr}_${nam}.pdf`, 1180);
+    };
+
+    const handlePrintBql = () => {
+        if (bqlData && bqlData.can_export === false) {
+            return notifyError(bqlData.export_block_reason, 'Chưa đủ điều kiện xuất báo cáo');
+        }
+        const { nam, thang } = parsedSelectedYm;
+        const mStr = String(thang).padStart(2, '0');
+        openLandscapePrintPages(`Chi Ban Quản Lý T${mStr}/${nam}`, buildBqlPagesHtml());
     };
 
     const handleExportGvcnExcel = () => {
@@ -1127,73 +1228,54 @@ export default function DoanhThuQuanLyPanel({
         XLSX.writeFile(wb, `Bang_Chi_GVCN_Ban_Tru_Thang_${mStr}_${nam}.xlsx`);
     };
 
-    const handleExportGvcnPDF = () => {
-        if (gvcnData && gvcnData.can_export === false) {
-            return notifyError(gvcnData.export_block_reason, 'Chưa đủ điều kiện xuất báo cáo');
-        }
+    const buildGvcnPagesHtml = () => {
         const { nam, thang } = parsedSelectedYm;
         const mStr = String(thang).padStart(2, '0');
         const si = resolveSchoolInfo(systemStatus, { nam, thang });
         const now = new Date();
         const dateFooter = `TP. Hồ Chí Minh, ngày ${now.getDate()} tháng ${now.getMonth() + 1} năm ${now.getFullYear()}`;
 
-        const tbody = liveGvcn.rows
-            .map(
-                (r) => `<tr>
-                <td class="tc">${r.stt}</td>
-                <td class="tl" style="font-weight:bold;">${r.ho_ten || ''}</td>
-                <td class="tc" style="font-weight:bold;">${r.lop}</td>
-                <td class="tc">${r.so_hs}</td>
-                <td class="tr">${formatTien(r.tien_gvcn) || '0'}</td>
-                <td class="tr">${formatTien(r.tien_theo_hs) || '0'}</td>
-                <td class="tc">${r.so_tai_khoan || ''}</td>
-                <td class="tr" style="font-weight:bold;">${formatTien(r.so_tien_lanh) || '0'}</td>
-                <td class="tl">${r.ghi_chu || ''}</td>
-            </tr>`
-            )
-            .join('');
+        const allRows = liveGvcn.rows || [];
+        // Chia trang cân đối khổ A4 ngang (18 lớp trang 1, 11 lớp + Tổng cộng + Chữ ký trang 2) để chữ to rõ
+        const chunks = allRows.length > 20 ? [allRows.slice(0, 18), allRows.slice(18)] : [allRows];
 
-        const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Bảng Chi GVCN T${mStr}/${nam}</title>
-        <style>
-            * { margin:0; padding:0; box-sizing:border-box; }
-            body { font-family:'Times New Roman',Times,serif; font-size:10pt; color:#000; padding:10px 14px; }
-            .tc { text-align:center; } .tr { text-align:right; } .tl { text-align:left; padding-left:5px; }
-            table.dt { width:100%; border-collapse:collapse; margin-top:6px; }
-            table.dt th, table.dt td { border:1px solid #000; padding:3.5px 5px; font-size:9.5pt; line-height:1.2; }
-            table.dt th { background:#ececec; text-align:center; font-weight:bold; }
-            @page { size: A4 portrait; margin: 1cm 1cm 1cm 1.5cm; }
-            @media print { body { padding:0; -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
-        </style></head><body>
-        <table style="width:100%;border:none;"><tr>
-            <td style="width:50%;text-align:center;vertical-align:top;">
-                <div style="font-size:9.5pt;">SỞ GIÁO DỤC VÀ ĐÀO TẠO TP. HỒ CHÍ MINH</div>
-                ${si.tenTruongHeaderBlockHtml}
-            </td>
-            <td style="width:50%;text-align:center;vertical-align:top;">
-                <div style="font-size:9.5pt;font-weight:bold;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
-                <div style="font-size:9.5pt;font-weight:bold;text-decoration:underline;">Độc lập - Tự do - Hạnh phúc</div>
-            </td>
-        </tr></table>
-        <div style="text-align:center;margin:10px 0 6px;">
-            <h2 style="font-size:13pt;font-weight:bold;">BẢNG CHI GVCN CÔNG TÁC QUẢN LÝ HỌC SINH BÁN TRÚ THÁNG ${mStr}/${nam}</h2>
-        </div>
-        <table class="dt">
-            <thead>
-                <tr>
-                    <th style="width:32px;">STT</th>
-                    <th>HỌ VÀ TÊN</th>
-                    <th style="width:52px;">GVCN</th>
-                    <th style="width:62px;">SL HS BÁN TRÚ</th>
-                    <th style="width:76px;">GVCN</th>
-                    <th style="width:98px;">CHI THEO SL HS (${(liveGvcn.donGiaHs / 1000).toFixed(0)}.000Đ/HS)</th>
-                    <th style="width:110px;">SỐ TÀI KHOẢN</th>
-                    <th style="width:86px;">SỐ TIỀN LÃNH</th>
-                    <th style="width:75px;">GHI CHÚ</th>
-                </tr>
-            </thead>
-            <tbody>
-                ${tbody}
-                <tr style="background:#ececec;font-weight:bold;">
+        return chunks.map((pageRows, pIdx) => {
+            const isFirst = pIdx === 0;
+            const isLast = pIdx === chunks.length - 1;
+            const tbody = pageRows
+                .map(
+                    (r) => `<tr>
+                    <td class="tc">${r.stt}</td>
+                    <td class="tl" style="font-weight:bold;">${r.ho_ten || ''}</td>
+                    <td class="tc" style="font-weight:bold;">${r.lop}</td>
+                    <td class="tc">${r.so_hs}</td>
+                    <td class="tr">${formatTien(r.tien_gvcn) || '0'}</td>
+                    <td class="tr">${formatTien(r.tien_theo_hs) || '0'}</td>
+                    <td class="tc">${r.so_tai_khoan || ''}</td>
+                    <td class="tr" style="font-weight:bold;">${formatTien(r.so_tien_lanh) || '0'}</td>
+                    <td class="tl">${r.ghi_chu || ''}</td>
+                </tr>`
+                )
+                .join('');
+
+            const headerBlock = isFirst
+                ? `<table class="hdr"><tr>
+                    <td style="width:50%;text-align:center;vertical-align:top;">
+                        <div style="font-size:10pt;">SỞ GIÁO DỤC VÀ ĐÀO TẠO TP. HỒ CHÍ MINH</div>
+                        ${si.tenTruongHeaderBlockHtml}
+                    </td>
+                    <td style="width:50%;text-align:center;vertical-align:top;">
+                        <div style="font-size:10pt;font-weight:bold;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+                        <div style="font-size:10pt;font-weight:bold;text-decoration:underline;">Độc lập - Tự do - Hạnh phúc</div>
+                    </td>
+                </tr></table>
+                <div style="text-align:center;margin:8px 0 6px;">
+                    <div style="font-size:13pt;font-weight:bold;">BẢNG CHI GVCN CÔNG TÁC QUẢN LÝ HỌC SINH BÁN TRÚ THÁNG ${mStr}/${nam}</div>
+                </div>`
+                : `<div style="text-align:right;font-size:9pt;font-style:italic;margin-bottom:4px;">Bảng chi GVCN Tháng ${mStr}/${nam} — Trang ${pIdx + 1}/${chunks.length}</div>`;
+
+            const totalRow = isLast
+                ? `<tr style="background:#e2e8f0;font-weight:bold;">
                     <td colspan="3" class="tc">TỔNG CỘNG</td>
                     <td class="tc">${liveGvcn.tongHs}</td>
                     <td class="tr">${formatTien(liveGvcn.tongGvcn) || '0'}</td>
@@ -1201,33 +1283,69 @@ export default function DoanhThuQuanLyPanel({
                     <td></td>
                     <td class="tr">${formatTien(liveGvcn.tongLanh) || '0'}</td>
                     <td></td>
-                </tr>
-            </tbody>
-        </table>
-        <div style="margin-top:8px;font-size:10pt;">Số tiền bằng chữ: <strong><em>${docSoThanhChu(liveGvcn.tongLanh)}</em></strong></div>
-        <div style="display:flex;justify-content:space-between;margin-top:12px;page-break-inside:avoid;">
-            <div style="flex:1;text-align:center;">
-                <div style="height:16px;"></div>
-                <div style="font-weight:bold;">PHỤ TRÁCH KẾ TOÁN</div>
-                <div style="font-style:italic;font-size:9pt;">(Ký, ghi rõ họ tên)</div>
-                <div style="height:46px;"></div>
-                <div style="font-weight:bold;">Trần Thị Hồng Cẩm</div>
-            </div>
-            <div style="flex:1;text-align:center;">
-                <div style="font-style:italic;height:16px;font-size:9.5pt;">${dateFooter}</div>
-                <div style="font-weight:bold;">${si.chucVuKyUpper}</div>
-                <div style="font-style:italic;font-size:9pt;">(Ký, ghi rõ họ tên)</div>
-                <div style="height:46px;"></div>
-                <div style="font-weight:bold;">${si.nguoiKy}</div>
-            </div>
-        </div>
-        <script>window.onload=function(){setTimeout(window.print,350);}</script>
-        </body></html>`;
+                </tr>`
+                : '';
 
-        const w = window.open('', '_blank');
-        if (!w) return notifyWarning('Trình duyệt đang chặn cửa sổ in (popup).', 'Chặn popup');
-        w.document.write(html);
-        w.document.close();
+            const footerBlock = isLast
+                ? `<div style="margin-top:8px;font-size:10pt;">Số tiền bằng chữ: <strong><em>${docSoThanhChu(liveGvcn.tongLanh)}</em></strong></div>
+                <div style="display:flex;justify-content:space-between;margin-top:12px;">
+                    <div style="flex:1;text-align:center;">
+                        <div style="height:16px;"></div>
+                        <div style="font-weight:bold;">PHỤ TRÁCH KẾ TOÁN</div>
+                        <div style="font-style:italic;font-size:9.5pt;">(Ký, ghi rõ họ tên)</div>
+                        <div style="height:46px;"></div>
+                        <div style="font-weight:bold;">Trần Thị Hồng Cẩm</div>
+                    </div>
+                    <div style="flex:1;text-align:center;">
+                        <div style="font-style:italic;height:16px;font-size:9.5pt;">${dateFooter}</div>
+                        <div style="font-weight:bold;">${si.chucVuKyUpper}</div>
+                        <div style="font-style:italic;font-size:9.5pt;">(Ký, ghi rõ họ tên)</div>
+                        <div style="height:46px;"></div>
+                        <div style="font-weight:bold;">${si.nguoiKy}</div>
+                    </div>
+                </div>`
+                : '';
+
+            return `${headerBlock}
+            <table class="dt">
+                <thead>
+                    <tr>
+                        <th style="width:40px;">STT</th>
+                        <th>HỌ VÀ TÊN</th>
+                        <th style="width:65px;">GVCN</th>
+                        <th style="width:82px;">SL HS BÁN TRÚ</th>
+                        <th style="width:96px;">GVCN</th>
+                        <th style="width:128px;">CHI THEO SL HS (${(liveGvcn.donGiaHs / 1000).toFixed(0)}.000Đ/HS)</th>
+                        <th style="width:140px;">SỐ TÀI KHOẢN</th>
+                        <th style="width:110px;">SỐ TIỀN LÃNH</th>
+                        <th style="width:110px;">GHI CHÚ</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${tbody}
+                    ${totalRow}
+                </tbody>
+            </table>
+            ${footerBlock}`;
+        });
+    };
+
+    const handleExportGvcnPDF = () => {
+        if (gvcnData && gvcnData.can_export === false) {
+            return notifyError(gvcnData.export_block_reason, 'Chưa đủ điều kiện xuất báo cáo');
+        }
+        const { nam, thang } = parsedSelectedYm;
+        const mStr = String(thang).padStart(2, '0');
+        exportPagesToLandscapePdf(buildGvcnPagesHtml(), `Bang_Chi_GVCN_Ban_Tru_Thang_${mStr}_${nam}.pdf`, 1200);
+    };
+
+    const handlePrintGvcn = () => {
+        if (gvcnData && gvcnData.can_export === false) {
+            return notifyError(gvcnData.export_block_reason, 'Chưa đủ điều kiện xuất báo cáo');
+        }
+        const { nam, thang } = parsedSelectedYm;
+        const mStr = String(thang).padStart(2, '0');
+        openLandscapePrintPages(`Bảng Chi GVCN T${mStr}/${nam}`, buildGvcnPagesHtml());
     };
 
     const monthOptions = overview?.months || [];
@@ -1270,8 +1388,23 @@ export default function DoanhThuQuanLyPanel({
                             <button type="button" className="thct-btn-sm thct-btn-excel" onClick={handleExportDoanhThuExcel}>
                                 <i className="fas fa-file-excel"></i> Xuất Excel
                             </button>
-                            <button type="button" className="thct-btn-sm thct-btn-pdf" onClick={handleExportDoanhThuPDF}>
-                                <i className="fas fa-file-pdf"></i> Xuất PDF / In
+                            <button
+                                type="button"
+                                className="thct-btn-sm thct-btn-pdf"
+                                onClick={handleExportDoanhThuPDF}
+                                disabled={exportingPdf}
+                                title="Tải trực tiếp file PDF khổ A4 Ngang"
+                            >
+                                <i className={exportingPdf ? 'fas fa-spinner fa-spin' : 'fas fa-file-pdf'}></i>{' '}
+                                {exportingPdf ? 'Đang xuất PDF...' : 'Xuất PDF'}
+                            </button>
+                            <button
+                                type="button"
+                                className="thct-btn-sm thct-btn-print"
+                                onClick={handlePrintDoanhThu}
+                                title="In trực tiếp khổ A4 Ngang qua trình duyệt"
+                            >
+                                <i className="fas fa-print"></i> In
                             </button>
                         </div>
                     </div>
@@ -1848,8 +1981,23 @@ export default function DoanhThuQuanLyPanel({
                             <button type="button" className="thct-btn-sm thct-btn-excel" onClick={handleExportBqlExcel}>
                                 <i className="fas fa-file-excel"></i> Xuất Excel
                             </button>
-                            <button type="button" className="thct-btn-sm thct-btn-pdf" onClick={handleExportBqlPDF}>
-                                <i className="fas fa-file-pdf"></i> Xuất PDF / In
+                            <button
+                                type="button"
+                                className="thct-btn-sm thct-btn-pdf"
+                                onClick={handleExportBqlPDF}
+                                disabled={exportingPdf}
+                                title="Tải trực tiếp file PDF khổ A4 Ngang"
+                            >
+                                <i className={exportingPdf ? 'fas fa-spinner fa-spin' : 'fas fa-file-pdf'}></i>{' '}
+                                {exportingPdf ? 'Đang xuất PDF...' : 'Xuất PDF'}
+                            </button>
+                            <button
+                                type="button"
+                                className="thct-btn-sm thct-btn-print"
+                                onClick={handlePrintBql}
+                                title="In trực tiếp khổ A4 Ngang qua trình duyệt"
+                            >
+                                <i className="fas fa-print"></i> In
                             </button>
                         </div>
                     </div>
@@ -2115,8 +2263,23 @@ export default function DoanhThuQuanLyPanel({
                         <button type="button" className="thct-btn-sm thct-btn-excel" onClick={handleExportGvcnExcel}>
                             <i className="fas fa-file-excel"></i> Xuất Excel
                         </button>
-                        <button type="button" className="thct-btn-sm thct-btn-pdf" onClick={handleExportGvcnPDF}>
-                            <i className="fas fa-file-pdf"></i> Xuất PDF / In
+                        <button
+                            type="button"
+                            className="thct-btn-sm thct-btn-pdf"
+                            onClick={handleExportGvcnPDF}
+                            disabled={exportingPdf}
+                            title="Tải trực tiếp file PDF khổ A4 Ngang"
+                        >
+                            <i className={exportingPdf ? 'fas fa-spinner fa-spin' : 'fas fa-file-pdf'}></i>{' '}
+                            {exportingPdf ? 'Đang xuất PDF...' : 'Xuất PDF'}
+                        </button>
+                        <button
+                            type="button"
+                            className="thct-btn-sm thct-btn-print"
+                            onClick={handlePrintGvcn}
+                            title="In trực tiếp khổ A4 Ngang qua trình duyệt"
+                        >
+                            <i className="fas fa-print"></i> In
                         </button>
                     </div>
                 </div>
