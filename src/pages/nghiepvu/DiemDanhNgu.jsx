@@ -5,7 +5,7 @@ import api from '../../services/api';
 import { cachedFetch } from '../../utils/cache';
 import { useAuth } from '../../hooks/useAuth';
 import { useAlert } from '../../hooks/useAlert.jsx';
-import { formatLopList } from '../../utils/stringUtils';
+import { formatDateFileTag, formatLopList } from '../../utils/stringUtils';
 import { matchStudentSearch } from '../../utils/qrUtils';
 import { resolveSchoolInfo } from '../../utils/schoolInfo';
 import BaoPhepModal from '../../components/BaoPhepModal';
@@ -1506,7 +1506,7 @@ body { font-family:'Times New Roman',Times,serif; font-size:11pt; color:#000; }
             });
         }).join('');
 
-        const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title></title><style>${css}</style></head><body>
+        const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Bang_Diem_Danh_Nghi_Trua_Ngay_Dac_Biet_${formatDateFileTag(date)}</title><style>${css}</style></head><body>
 ${htmlPages}
 <script>window.onload=function(){setTimeout(window.print,400);}</script>
 </body></html>`;
@@ -1710,8 +1710,8 @@ ${htmlPages}
                 XLSX.utils.book_append_sheet(wb, ws, `Phong_${ma_phong}`.substring(0, 31));
             }
         });
-        const weekFileTag = activeWeekIndices.map(i => i + 1).join('_');
-        XLSX.writeFile(wb, `DiemDanhNgu_Tuan${weekFileTag}_Thang${exportMonth}_${exportYear}.xlsx`);
+        const weekFileTag = activeWeekIndices.map(i => i + 1).join('-');
+        XLSX.writeFile(wb, `Bang_Diem_Danh_Nghi_Trua_Tuan_${weekFileTag}_Thang_${p2(exportMonth)}-${exportYear}.xlsx`);
         setShowMonthExportModal(false);
     };
 
@@ -1907,7 +1907,8 @@ body { font-family:'Times New Roman',Times,serif; font-size:${totalDays > 10 ? '
         if (!htmlPagesStr || htmlPagesStr.trim() === '') {
             return showAlert('Không có học sinh nào trong các phòng đã chọn để in!', 'warning');
         }
-        const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title></title><style>${css}</style></head><body>
+        const weekPdfTag = activeWeekIndices.map(i => i + 1).join('-');
+        const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Bang_Diem_Danh_Nghi_Trua_Tuan_${weekPdfTag}_Thang_${p2(exportMonth)}-${exportYear}</title><style>${css}</style></head><body>
 ${htmlPagesStr}
 <script>window.onload=function(){setTimeout(window.print,400);}</script>
 </body></html>`;

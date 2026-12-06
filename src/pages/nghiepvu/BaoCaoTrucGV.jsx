@@ -4,6 +4,7 @@ import * as XLSX from 'xlsx';
 import { useAuth } from '../../hooks/useAuth';
 import { useAlert } from '../../hooks/useAlert';
 import api from '../../services/api';
+import { formatDateFileTag, toSafeAsciiFilename } from '../../utils/stringUtils';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import '../../styles/admin.css';
 import './BaoCaoTrucGV.css';
@@ -673,12 +674,17 @@ export default function BaoCaoTrucGV() {
 
 
         const mainTitle = 'BÁO CÁO TỔNG HỢP TÌNH HÌNH TRỰC BÁN TRÚ';
+        const bghFileTag = viewMode === 'day'
+            ? `Ngay_${formatDateFileTag(data.tu_ngay)}`
+            : viewMode === 'week'
+                ? `Tuan_${formatDateFileTag(data.tu_ngay)}_den_${formatDateFileTag(data.den_ngay)}`
+                : `Thang_${String(selectedMonth).padStart(2, '0')}-${selectedYear}`;
 
         const printHtml = `<!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <title>${mainTitle} - Gửi Ban Giám Hiệu</title>
+  <title>Bao_Cao_Tong_Hop_Tinh_Hinh_Truc_Ban_Tru_Gui_BGH_${bghFileTag}</title>
   <style>
     @page { size: A4 portrait; margin: 10mm 12mm 10mm 12mm; }
     * { margin:0; padding:0; box-sizing:border-box; }
@@ -979,11 +985,16 @@ export default function BaoCaoTrucGV() {
       </div>
     `).join('');
 
+        const gvcnFileTag = viewMode === 'day'
+            ? `Ngay_${formatDateFileTag(data.tu_ngay)}`
+            : viewMode === 'week'
+                ? `Tuan_${formatDateFileTag(data.tu_ngay)}_den_${formatDateFileTag(data.den_ngay)}`
+                : `Thang_${String(selectedMonth).padStart(2, '0')}-${selectedYear}`;
         const printHtml = `<!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <title>Báo Cáo Học Sinh Vi Phạm Nề Nếp Bán Trú Theo Lớp - Gửi GVCN</title>
+  <title>Bao_Cao_Hoc_Sinh_Vi_Pham_Ne_Nep_Ban_Tru_Gui_GVCN${targetLop && targetLop !== 'all' ? `_Lop_${toSafeAsciiFilename(targetLop)}` : ''}_${gvcnFileTag}</title>
   <style>
     @page { size: A4 portrait; margin: 12mm 14mm 12mm 14mm; }
     * { margin:0; padding:0; box-sizing:border-box; }
@@ -1164,11 +1175,16 @@ export default function BaoCaoTrucGV() {
       `;
         }
 
+        const dailyFileTag = viewMode === 'day'
+            ? `Ngay_${formatDateFileTag(data.tu_ngay)}`
+            : viewMode === 'week'
+                ? `Tuan_${formatDateFileTag(data.tu_ngay)}_den_${formatDateFileTag(data.den_ngay)}`
+                : `Thang_${String(selectedMonth).padStart(2, '0')}-${selectedYear}`;
         const printHtml = `<!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <title>${titleText} (${data.tu_ngay} đến ${data.den_ngay})</title>
+  <title>Bien_Ban_Tong_Hop_Tinh_Hinh_Truc_Ban_Tru_${dailyFileTag}</title>
   <style>
     @page { size: A4 landscape; margin: 10mm 12mm 10mm 12mm; }
     * { margin:0; padding:0; box-sizing:border-box; }
@@ -1447,8 +1463,13 @@ export default function BaoCaoTrucGV() {
                 XLSX.utils.book_append_sheet(wb, wsLop, 'Theo_Lop_Gui_GVCN');
             }
 
-            // Tên file chuẩn .xlsx
-            const fileName = `Bao_Cao_Truc_${viewMode}_${data.tu_ngay}_den_${data.den_ngay}.xlsx`;
+            // Tên file chuẩn .xlsx (không dấu)
+            const excelTag = viewMode === 'day'
+                ? `Ngay_${formatDateFileTag(data.tu_ngay)}`
+                : viewMode === 'week'
+                    ? `Tuan_${formatDateFileTag(data.tu_ngay)}_den_${formatDateFileTag(data.den_ngay)}`
+                    : `Thang_${String(selectedMonth).padStart(2, '0')}-${selectedYear}`;
+            const fileName = `Bao_Cao_Tong_Hop_Tinh_Hinh_Truc_Ban_Tru_${excelTag}.xlsx`;
             XLSX.writeFile(wb, fileName);
             showAlert(`Đã tải xuống file Excel chuẩn (.xlsx) thành công: ${fileName}!`, 'success');
         } catch (err) {

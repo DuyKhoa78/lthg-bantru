@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import api from '../../services/api';
-import { getSortNames, escapeHtml } from '../../utils/stringUtils';
+import { formatDateFileTag, getSortNames, escapeHtml } from '../../utils/stringUtils';
 import { resolveSchoolInfo } from '../../utils/schoolInfo';
 import '../../styles/admin.css';
 import './LichTruc.css';
@@ -661,7 +661,7 @@ export default function LichTruc() {
     const notesNgu = '';
 
     const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8">
-      <title>Bảng Phân Công Trực Bán Trú</title>
+      <title>Bang_Phan_Cong_Truc_Ban_Tru_NH_${namHoc}_${w1Label.replace(/\//g, '-')}_${w2Label.replace(/\//g, '-')}</title>
       <style>${css}</style></head><body>
       ${buildSchedulePages(
           `BẢNG PHÂN CÔNG TRỰC BÁN TRÚ ĂN NH ${namHoc}`,
@@ -1013,7 +1013,7 @@ export default function LichTruc() {
     const notesNgu = '';
 
     const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8">
-      <title>Bảng Phân Công Trực Bán Trú Đặc Biệt</title>
+      <title>Bang_Phan_Cong_Truc_Ban_Tru_Ngay_Dac_Biet_${formatDateFileTag(targetDateStr)}</title>
       <style>${css}</style></head><body>
       ${buildPage(
           `BẢNG PHÂN CÔNG TRỰC BÁN TRÚ ĂN NH ${namHoc}`,

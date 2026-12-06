@@ -3,6 +3,7 @@ import { useSearchParams, Link } from 'react-router-dom';
 import api from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
 import { resolveSchoolInfo } from '../../utils/schoolInfo';
+import { toSafeAsciiFilename } from '../../utils/stringUtils';
 import { matchStudentSearch } from '../../utils/qrUtils';
 import './InTheBanTru.css';
 
@@ -350,9 +351,22 @@ export default function InTheBanTru() {
         return chunks;
     }, [targetStudents]);
 
-    // Thao tác in
+    // Thao tác in (đặt tên file PDF không dấu chuẩn xác khi Lưu dưới dạng PDF)
     const handlePrint = () => {
+        const prevTitle = document.title;
+        if (activeTab === 'canhan' && currentIndividualStudent) {
+            document.title = `The_Ban_Tru_MSBT_${currentIndividualStudent.id}_${toSafeAsciiFilename(currentIndividualStudent.ho_ten)}`;
+        } else if (selectedLop === 'all') {
+            document.title = `Danh_Sach_The_Ban_Tru_Toan_Truong_NH_${namHoc}`;
+        } else if (selectedLop.startsWith('khoi_')) {
+            document.title = `Danh_Sach_The_Ban_Tru_Khoi_${selectedLop.replace('khoi_', '')}_NH_${namHoc}`;
+        } else {
+            document.title = `Danh_Sach_The_Ban_Tru_Lop_${toSafeAsciiFilename(selectedLop)}_NH_${namHoc}`;
+        }
         window.print();
+        setTimeout(() => {
+            document.title = prevTitle;
+        }, 1000);
     };
 
     return (

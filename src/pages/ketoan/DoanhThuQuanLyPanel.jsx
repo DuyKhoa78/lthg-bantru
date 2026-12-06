@@ -780,8 +780,8 @@ export default function DoanhThuQuanLyPanel({
             { s: { r: 3, c: 12 }, e: { r: 4, c: 12 } },
             { s: { r: 3, c: 13 }, e: { r: 4, c: 13 } },
         ];
-        XLSX.utils.book_append_sheet(wb, ws, 'Doanh thu - Cân đối');
-        XLSX.writeFile(wb, `Bảng tổng hợp doanh thu và cân đối chi phục vụ bán trú - NH ${namHoc}.xlsx`);
+        XLSX.utils.book_append_sheet(wb, ws, 'Doanh_Thu_Can_Doi');
+        XLSX.writeFile(wb, `Bang_Tong_Hop_Doanh_Thu_Va_Can_Doi_Chi_Phuc_Vu_Ban_Tru_NH_${namHoc}.xlsx`);
     };
 
     const SCOPED_REPORT_STYLE = `
@@ -1005,14 +1005,17 @@ export default function DoanhThuQuanLyPanel({
         if (!liveOverview) return;
         exportPagesToLandscapePdf(
             buildDoanhThuPagesHtml(),
-            `Bảng tổng hợp doanh thu và cân đối chi phục vụ bán trú - NH ${namHoc}.pdf`,
+            `Bang_Tong_Hop_Doanh_Thu_Va_Can_Doi_Chi_Phuc_Vu_Ban_Tru_NH_${namHoc}.pdf`,
             1280
         );
     };
 
     const handlePrintDoanhThu = () => {
         if (!liveOverview) return;
-        openLandscapePrintPages(`Bảng Doanh Thu Bán Trú ${namHoc}`, buildDoanhThuPagesHtml());
+        openLandscapePrintPages(
+            `Bang_Tong_Hop_Doanh_Thu_Va_Can_Doi_Chi_Phuc_Vu_Ban_Tru_NH_${namHoc}`,
+            buildDoanhThuPagesHtml()
+        );
     };
 
     const handleExportBqlExcel = () => {
@@ -1078,8 +1081,8 @@ export default function DoanhThuQuanLyPanel({
             ['', 'Số tiền bằng chữ:', docSoThanhChu(liveBql.tong_tien_chi), '', { t: 'n', f: `E${sumRow}`, v: liveBql.tong_tien_chi }],
         ];
         const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), `BQL 35% - T${mStr}-${nam}`);
-        XLSX.writeFile(wb, `Chi hỗ trợ Ban quản lý phục vụ bán trú (35%) - Tháng ${mStr}-${nam}.xlsx`);
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), `BQL_35_T${mStr}-${nam}`);
+        XLSX.writeFile(wb, `Chi_Ho_Tro_Ban_Quan_Ly_Phuc_Vu_Ban_Tru_35_Thang_${mStr}-${nam}.xlsx`);
     };
 
     const buildBqlPagesHtml = () => {
@@ -1172,7 +1175,7 @@ export default function DoanhThuQuanLyPanel({
         const mStr = String(thang).padStart(2, '0');
         exportPagesToLandscapePdf(
             buildBqlPagesHtml(),
-            `Chi hỗ trợ Ban quản lý phục vụ bán trú (35%) - Tháng ${mStr}-${nam}.pdf`,
+            `Chi_Ho_Tro_Ban_Quan_Ly_Phuc_Vu_Ban_Tru_35_Thang_${mStr}-${nam}.pdf`,
             1180
         );
     };
@@ -1183,7 +1186,10 @@ export default function DoanhThuQuanLyPanel({
         }
         const { nam, thang } = parsedSelectedYm;
         const mStr = String(thang).padStart(2, '0');
-        openLandscapePrintPages(`Chi Ban Quản Lý T${mStr}/${nam}`, buildBqlPagesHtml());
+        openLandscapePrintPages(
+            `Chi_Ho_Tro_Ban_Quan_Ly_Phuc_Vu_Ban_Tru_35_Thang_${mStr}-${nam}`,
+            buildBqlPagesHtml()
+        );
     };
 
     const handleExportGvcnExcel = () => {
@@ -1236,8 +1242,8 @@ export default function DoanhThuQuanLyPanel({
             ['', 'Số tiền bằng chữ:', docSoThanhChu(liveGvcn.tongLanh)],
         ];
         const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), `Chi GVCN - T${mStr}-${nam}`);
-        XLSX.writeFile(wb, `Bảng chi GVCN công tác quản lý học sinh bán trú - Tháng ${mStr}-${nam}.xlsx`);
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), `Chi_GVCN_T${mStr}-${nam}`);
+        XLSX.writeFile(wb, `Bang_Chi_GVCN_Cong_Tac_Quan_Ly_Hoc_Sinh_Ban_Tru_Thang_${mStr}-${nam}.xlsx`);
     };
 
     const buildGvcnPagesHtml = () => {
@@ -1350,7 +1356,7 @@ export default function DoanhThuQuanLyPanel({
         const mStr = String(thang).padStart(2, '0');
         exportPagesToLandscapePdf(
             buildGvcnPagesHtml(),
-            `Bảng chi GVCN công tác quản lý học sinh bán trú - Tháng ${mStr}-${nam}.pdf`,
+            `Bang_Chi_GVCN_Cong_Tac_Quan_Ly_Hoc_Sinh_Ban_Tru_Thang_${mStr}-${nam}.pdf`,
             1200
         );
     };
@@ -1361,7 +1367,10 @@ export default function DoanhThuQuanLyPanel({
         }
         const { nam, thang } = parsedSelectedYm;
         const mStr = String(thang).padStart(2, '0');
-        openLandscapePrintPages(`Bảng Chi GVCN T${mStr}/${nam}`, buildGvcnPagesHtml());
+        openLandscapePrintPages(
+            `Bang_Chi_GVCN_Cong_Tac_Quan_Ly_Hoc_Sinh_Ban_Tru_Thang_${mStr}-${nam}`,
+            buildGvcnPagesHtml()
+        );
     };
 
     const monthOptions = overview?.months || [];

@@ -7,7 +7,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useAlert } from '../../hooks/useAlert.jsx';
 import api from '../../services/api';
 import ConfirmDialog from '../../components/ConfirmDialog';
-import { getSortNames, escapeHtml } from '../../utils/stringUtils';
+import { formatDateFileTag, getSortNames, escapeHtml, toSafeAsciiFilename } from '../../utils/stringUtils';
 import { matchStudentSearch } from '../../utils/qrUtils';
 import { cacheInvalidateStudents } from '../../utils/cache';
 import { resolveSchoolInfo } from '../../utils/schoolInfo';
@@ -466,8 +466,8 @@ export default function HocSinh() {
 
         const todayIso = new Date().toISOString().slice(0, 10);
         const fileName = targetLop
-            ? `Danh_Sach_HS_Ban_Tru_Lop_${targetLop}_${todayIso}.xlsx`
-            : `Danh_Sach_Tat_Ca_Hoc_Sinh_Ban_Tru_${todayIso}.xlsx`;
+            ? `Danh_Sach_Hoc_Sinh_Ban_Tru_Lop_${toSafeAsciiFilename(targetLop)}_${formatDateFileTag(todayIso)}.xlsx`
+            : `Danh_Sach_Toan_Bo_Hoc_Sinh_Ban_Tru_${formatDateFileTag(todayIso)}.xlsx`;
 
         XLSX.writeFile(wb, fileName);
         showAlert(targetLop ? `Đã xuất ${list.length} học sinh lớp ${targetLop} ra file Excel chuẩn (.xlsx)!` : `Đã xuất toàn bộ ${list.length} học sinh ra file Excel (.xlsx) chuẩn gồm danh sách tổng hợp và từng sheet theo lớp!`, 'success');
@@ -519,7 +519,9 @@ export default function HocSinh() {
         const a = document.createElement('a');
         a.href = url;
         const today = new Date().toISOString().slice(0, 10);
-        const fileName = targetLop ? `Danh_Sach_HS_Ban_Tru_Lop_${targetLop}_${today}.csv` : `Danh_Sach_Tat_Ca_HS_Ban_Tru_${today}.csv`;
+        const fileName = targetLop
+            ? `Danh_Sach_Hoc_Sinh_Ban_Tru_Lop_${toSafeAsciiFilename(targetLop)}_${formatDateFileTag(today)}.csv`
+            : `Danh_Sach_Toan_Bo_Hoc_Sinh_Ban_Tru_${formatDateFileTag(today)}.csv`;
         a.download = fileName;
         document.body.appendChild(a);
         a.click();
@@ -800,7 +802,9 @@ export default function HocSinh() {
             return generateClassHtml(lop, students, namHoc, nguoiPhuTrach, todayStr, idx > 0, si);
         }).join('\n');
 
-        const title = targetLop ? `Danh sách HS lớp ${targetLop}` : 'Tổng hợp danh sách học sinh bán trú tất cả các lớp';
+        const title = targetLop
+            ? `Danh_Sach_Hoc_Sinh_Ban_Tru_Lop_${toSafeAsciiFilename(targetLop)}_NH_${namHoc}`
+            : `Danh_Sach_Hoc_Sinh_Ban_Tru_Toan_Truong_NH_${namHoc}`;
         const fullHtml = `<!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -862,8 +866,8 @@ export default function HocSinh() {
             });
 
             const pdfFileName = targetLop
-                ? `Danh_Sach_HS_${targetLop.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`
-                : `Danh_Sach_HS_Tat_Ca_${classesToExport.length}_Lop.pdf`;
+                ? `Danh_Sach_Hoc_Sinh_Ban_Tru_Lop_${toSafeAsciiFilename(targetLop)}_NH_${namHoc}.pdf`
+                : `Danh_Sach_Hoc_Sinh_Ban_Tru_Toan_Truong_${classesToExport.length}_Lop_NH_${namHoc}.pdf`;
 
             const baseCss = getBasePrintCss();
 

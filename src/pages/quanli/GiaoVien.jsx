@@ -4,7 +4,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useAlert } from '../../hooks/useAlert.jsx';
 import api from '../../services/api';
 import ConfirmDialog from '../../components/ConfirmDialog';
-import { removeAccents, getSortNames } from '../../utils/stringUtils';
+import { formatDateFileTag, removeAccents, getSortNames } from '../../utils/stringUtils';
 import '../../styles/admin.css';
 import './GiaoVien.css';
 
@@ -82,7 +82,7 @@ export default function GiaoVien() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `Danh_Sach_Ma_GV_BanTru_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `Danh_Sach_Ma_Bao_Mat_Giao_Vien_Ban_Tru_${formatDateFileTag(new Date().toISOString().slice(0, 10))}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     showAlert('Đã xuất danh sách mã Giáo viên thành công', 'success');
@@ -94,7 +94,7 @@ export default function GiaoVien() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'Mau_Danh_Sach_Giao_Vien.csv';
+    a.download = 'Mau_Danh_Sach_Giao_Vien_Ban_Tru.csv';
     a.click();
     URL.revokeObjectURL(url);
   };

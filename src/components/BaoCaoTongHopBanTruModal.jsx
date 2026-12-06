@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import * as XLSX from 'xlsx';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
-import { docSoThanhChu, formatDateDMY, getSortNames, removeAccents } from '../utils/stringUtils';
+import { docSoThanhChu, formatDateDMY, formatDateFileTag, getSortNames, removeAccents } from '../utils/stringUtils';
 import { resolveSchoolInfo } from '../utils/schoolInfo';
 import { computeGsBanTruFromDates } from '../utils/gsBanTru';
 import { buildYTeFallbackData, exportYTeExcel, exportYTePDF } from '../utils/yTeExport';
@@ -495,7 +495,7 @@ export default function BaoCaoTongHopBanTruModal({
       <td colspan="2"></td>
     </tr>`;
 
-    return `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Bảng tổng hợp CB-GV-NV bán trú (${tuDMY} - ${denDMY})</title><style>${css}</style></head>
+    return `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Bang_Tong_Hop_CB-GV-NV_Tham_Gia_Cong_Tac_Ban_Tru_NH_${namHoc}_${formatDateFileTag(tuNgay)}_den_${formatDateFileTag(denNgay)}</title><style>${css}</style></head>
     <body>
       <div class="hdr">
         <div class="hdr-col">
@@ -635,7 +635,7 @@ export default function BaoCaoTongHopBanTruModal({
         heightLeft -= (pageHeight - margin * 2);
       }
 
-      pdf.save(`Bang_Tong_Hop_Ban_Tru_${tuNgay}_${denNgay}.pdf`);
+      pdf.save(`Bang_Tong_Hop_CB-GV-NV_Tham_Gia_Cong_Tac_Ban_Tru_NH_${namHoc}_${formatDateFileTag(tuNgay)}_den_${formatDateFileTag(denNgay)}.pdf`);
     } catch (err) {
       console.error('Lỗi tải file PDF:', err);
       alert('Không thể tạo file PDF: ' + err.message);
@@ -735,7 +735,7 @@ export default function BaoCaoTongHopBanTruModal({
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     XLSX.utils.book_append_sheet(wb, ws, 'TongHopBanTru');
-    XLSX.writeFile(wb, `bang-tong-hop-ban-tru_${tuNgay}_den_${denNgay}.xlsx`);
+    XLSX.writeFile(wb, `Bang_Tong_Hop_CB-GV-NV_Tham_Gia_Cong_Tac_Ban_Tru_NH_${namHoc}_${formatDateFileTag(tuNgay)}_den_${formatDateFileTag(denNgay)}.xlsx`);
   };
 
   // ── 3. Xuất PDF Bảng Tính Công Bán Trú Ăn Có Đơn Giá (Lấy từ CSDL) ──
@@ -791,7 +791,7 @@ export default function BaoCaoTongHopBanTruModal({
       <td class="r" style="color:#b91c1c;">${totalMoney.toLocaleString('vi-VN')}</td>
     </tr>`;
 
-    const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Bảng tính công bán trú ăn (${tuDMY} - ${denDMY})</title><style>${css}</style></head>
+    const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Bang_Tinh_Cong_Ban_Tru_An_NH_${namHoc}_${formatDateFileTag(tuNgay)}_den_${formatDateFileTag(denNgay)}</title><style>${css}</style></head>
     <body>
       <h1>BẢNG TÍNH CÔNG BÁN TRÚ ĂN NĂM HỌC ${namHoc}</h1>
       <div class="sub">(Từ ngày ${tuDMY} - ${denDMY})</div>
@@ -886,7 +886,7 @@ export default function BaoCaoTongHopBanTruModal({
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     XLSX.utils.book_append_sheet(wb, ws, 'CongBanTruAn');
-    XLSX.writeFile(wb, `bang-tinh-cong-an_${tuNgay}_den_${denNgay}.xlsx`);
+    XLSX.writeFile(wb, `Bang_Tinh_Cong_Ban_Tru_An_NH_${namHoc}_${formatDateFileTag(tuNgay)}_den_${formatDateFileTag(denNgay)}.xlsx`);
   };
 
   // ── 5. Xuất PDF Bảng Tính Công Trực Phòng / Trực Ngủ (Đơn giá 180.000đ) ──
@@ -938,7 +938,7 @@ export default function BaoCaoTongHopBanTruModal({
       <td class="r" style="color:#b91c1c;">${totalMoneyNgu.toLocaleString('vi-VN')}</td>
     </tr>`;
 
-    const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Bảng tính công trực phòng - trực ngủ (${tuDMY} - ${denDMY})</title><style>${css}</style></head>
+    const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Bang_Tinh_Cong_Truc_Phong_Truc_Ngu_NH_${namHoc}_${formatDateFileTag(tuNgay)}_den_${formatDateFileTag(denNgay)}</title><style>${css}</style></head>
     <body>
       <h1>BẢNG TÍNH CÔNG TRỰC PHÒNG (TRỰC NGỦ) NĂM HỌC ${namHoc}</h1>
       <div class="sub">(Từ ngày ${tuDMY} - ${denDMY})</div>
@@ -1034,7 +1034,7 @@ export default function BaoCaoTongHopBanTruModal({
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     XLSX.utils.book_append_sheet(wb, ws, 'CongTrucPhong');
-    XLSX.writeFile(wb, `bang-tinh-cong-truc-phong_${tuNgay}_${denNgay}.xlsx`);
+    XLSX.writeFile(wb, `Bang_Tinh_Cong_Truc_Phong_Truc_Ngu_NH_${namHoc}_${formatDateFileTag(tuNgay)}_den_${formatDateFileTag(denNgay)}.xlsx`);
   };
 
   // ── 7. Dữ liệu & Xuất PDF / Excel Bảng Tính Công Giám Sát Bán Trú (Vũ Quốc Phong: T2,3; Huỳnh Đức Vịnh: T4,5 × 250.000đ) ──
@@ -1099,7 +1099,7 @@ export default function BaoCaoTongHopBanTruModal({
       <td class="r" style="color:#b91c1c;">${totalMoneyGs.toLocaleString('vi-VN')}</td>
     </tr>`;
 
-    const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Bảng tính công trực giám sát bán trú (${tuDMY} - ${denDMY})</title><style>${css}</style></head>
+    const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Bang_Tinh_Cong_Truc_Giam_Sat_Ban_Tru_NH_${namHoc}_${formatDateFileTag(tuNgay)}_den_${formatDateFileTag(denNgay)}</title><style>${css}</style></head>
     <body>
       <div class="hdr">
         <div class="hdr-col">
@@ -1206,7 +1206,7 @@ export default function BaoCaoTongHopBanTruModal({
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     XLSX.utils.book_append_sheet(wb, ws, 'CongGSBanTru');
-    XLSX.writeFile(wb, `bang-tinh-cong-gs-ban-tru_${tuNgay}_${denNgay}.xlsx`);
+    XLSX.writeFile(wb, `Bang_Tinh_Cong_Truc_Giam_Sat_Ban_Tru_NH_${namHoc}_${formatDateFileTag(tuNgay)}_den_${formatDateFileTag(denNgay)}.xlsx`);
   };
 
   const gsBanTruViewData = getGsBanTruTableData();

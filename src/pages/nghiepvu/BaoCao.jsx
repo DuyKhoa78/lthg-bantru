@@ -4,7 +4,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { Chart, ArcElement, BarElement, LineElement, CategoryScale, LinearScale, PointElement, Tooltip, Legend, Filler } from 'chart.js';
 import * as XLSX from 'xlsx';
 import api from '../../services/api';
-import { formatLopList, getSortNames, sortStudentsForRoom, splitStudentsByTeachers } from '../../utils/stringUtils';
+import { formatDateFileTag, formatLopList, getSortNames, sortStudentsForRoom, splitStudentsByTeachers, toSafeAsciiFilename } from '../../utils/stringUtils';
 import { resolveSchoolInfo } from '../../utils/schoolInfo';
 import { computeGsBanTruFromDates, DEFAULT_DON_GIA_GS_BAN_TRU } from '../../utils/gsBanTru';
 import {
@@ -682,7 +682,7 @@ export default function BaoCao() {
         });
         XLSX.utils.book_append_sheet(wb, wsYTeTk, 'Chấm công YT-TB');
 
-        XLSX.writeFile(wb, `bang-cong-gv_${startStr}_den_${endStr}.xlsx`);
+        XLSX.writeFile(wb, `Bang_Tinh_Cong_Ban_Tru_GV_${formatDateFileTag(startStr)}_den_${formatDateFileTag(endStr)}.xlsx`);
     };
 
     // Xuất PDF Bảng Công (Khung nằm ngang A4 Landscape - giống Kỳ chốt tiền trực, tự động co giãn vừa trang)
@@ -940,7 +940,7 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
 
             const w = window.open('', '_blank');
             if (!w) return alert('Trình duyệt chặn popup!');
-            w.document.write(`<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Bảng tính công bán trú (${tuNgayDMY} đến ${denNgayDMY})</title><style>${css}</style></head><body>${htmlPages}<script>window.onload=function(){setTimeout(window.print,400);}</script></body></html>`);
+            w.document.write(`<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Bang_Tinh_Cong_Ban_Tru_GV_${formatDateFileTag(startStr)}_den_${formatDateFileTag(endStr)}</title><style>${css}</style></head><body>${htmlPages}<script>window.onload=function(){setTimeout(window.print,400);}</script></body></html>`);
             w.document.close();
         } catch (err) {
             alert('Lỗi: ' + err.message);
@@ -1256,7 +1256,7 @@ body { font-family:'Times New Roman',Times,serif; font-size:8pt; color:#000; bac
             if (!w) return alert('Trình duyệt chặn popup!');
             const htmlPagesStr = Array.isArray(htmlPages) ? htmlPages.filter(Boolean).join('') : String(htmlPages || '');
             if (htmlPagesStr.trim() === '') return alert('Không có dữ liệu để xuất!');
-            w.document.write(`<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Báo cáo điểm danh ăn tháng ${so_thang}/${so_nam}</title><style>${css}</style></head><body>${htmlPagesStr}<script>window.onload=function(){setTimeout(window.print,400);}</script></body></html>`);
+            w.document.write(`<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Bao_Cao_Diem_Danh_An_Trua_Thang_${p2(so_thang)}-${so_nam}</title><style>${css}</style></head><body>${htmlPagesStr}<script>window.onload=function(){setTimeout(window.print,400);}</script></body></html>`);
             w.document.close();
             setShowExportAnModal(false);
         } catch (err) { alert(err.response?.data?.error || ('Lỗi: ' + err.message)); }
@@ -1349,7 +1349,7 @@ body { font-family:'Times New Roman',Times,serif; font-size:8pt; color:#000; bac
                 ws['!cols'] = cols;
                 XLSX.utils.book_append_sheet(wb, ws, `Phong_${ma_phong}`.substring(0, 31));
             });
-            XLSX.writeFile(wb, `BaoCao_DiemDanhAn_Thang${so_thang}_${so_nam}.xlsx`);
+            XLSX.writeFile(wb, `Bao_Cao_Diem_Danh_An_Trua_Thang_${p2(so_thang)}-${so_nam}.xlsx`);
             setShowExportAnModal(false);
         } catch (err) { alert(err.response?.data?.error || ('Lỗi: ' + err.message)); }
         finally { setExportingAn(false); }
@@ -1545,7 +1545,7 @@ body { font-family:'Times New Roman',Times,serif; font-size:8pt; color:#000; bac
 @media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}*{color:#000!important}.dt-an th{background:#ececec!important}.col-sum-an{background:#f8f4ff!important}.cell-inactive{background:#f1f5f9 linear-gradient(to top right, transparent calc(50% - 0.75px), #94a3b8 calc(50% - 0.75px), #94a3b8 calc(50% + 0.75px), transparent calc(50% + 0.75px))!important}.mk-slash{color:#64748b!important}}`;
             const win = window.open('', '_blank');
             if (!win) return alert('Trình duyệt chặn popup!');
-            win.document.write(`<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Báo cáo điểm danh Ngủ tháng ${so_thang}/${so_nam}</title><style>${css}</style></head><body>${htmlPagesStr}<script>window.onload=function(){setTimeout(window.print,400);}</script></body></html>`);
+            win.document.write(`<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Bao_Cao_Diem_Danh_Ngu_Trua_Thang_${p2(so_thang)}-${so_nam}</title><style>${css}</style></head><body>${htmlPagesStr}<script>window.onload=function(){setTimeout(window.print,400);}</script></body></html>`);
             win.document.close();
             setShowExportNguModal(false);
         } catch (err) { alert(err.response?.data?.error || ('Lỗi: ' + err.message)); }
@@ -1633,7 +1633,7 @@ body { font-family:'Times New Roman',Times,serif; font-size:8pt; color:#000; bac
                 ws['!cols'] = cols;
                 XLSX.utils.book_append_sheet(wb, ws, `Phong_${ma_phong}`.substring(0, 31));
             });
-            XLSX.writeFile(wb, `BaoCao_DiemDanhNgu_Thang${so_thang}_${so_nam}.xlsx`);
+            XLSX.writeFile(wb, `Bao_Cao_Diem_Danh_Ngu_Trua_Thang_${p2(so_thang)}-${so_nam}.xlsx`);
             setShowExportNguModal(false);
         } catch (err) { alert(err.response?.data?.error || ('Lỗi: ' + err.message)); }
         finally { setExportingNgu(false); }
@@ -1907,7 +1907,7 @@ body { font-family:'Times New Roman',Times,serif; font-size:11pt; color:#000; }
 @page{size:A4 portrait;margin:1cm 0.8cm 1.2cm 0.8cm}
 @media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}*{color:#000!important}.dt th{background:#ececec!important}}`;
 
-            const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title></title><style>${css}</style></head><body>
+            const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Danh_Sach_Diem_Danh_${specialLoai === 'an' ? 'An_Trua' : 'Ngu_Trua'}_Ngay_Dac_Biet_${formatDateFileTag(specialDate)}</title><style>${css}</style></head><body>
 ${htmlPages}
 <script>window.onload=function(){setTimeout(window.print,400);}</script>
 </body></html>`;
@@ -2178,10 +2178,10 @@ ${htmlPages}
         });
 
         const fileName = activeDot
-            ? `ThongKe_BanTru_Dot${activeDot}${thLopSelected ? `_Lop_${thLopSelected}` : ''}.xlsx`
+            ? `Bang_Thong_Ke_Ban_Tru_Dot_${activeDot}${thLopSelected ? `_Lop_${toSafeAsciiFilename(thLopSelected)}` : '_Toan_Truong'}.xlsx`
             : (thLopSelected
-                ? `ThongKe_BanTru_Thang${so_thang}_${so_nam}_Lop_${thLopSelected}.xlsx`
-                : `ThongKe_BanTru_Thang${so_thang}_${so_nam}.xlsx`);
+                ? `Bang_Thong_Ke_Ban_Tru_Thang_${p2(so_thang)}-${so_nam}_Lop_${toSafeAsciiFilename(thLopSelected)}.xlsx`
+                : `Bang_Thong_Ke_Ban_Tru_Thang_${p2(so_thang)}-${so_nam}_Toan_Truong.xlsx`);
         XLSX.writeFile(wb, fileName);
     };
 
@@ -2338,9 +2338,14 @@ body{font-family:'Times New Roman',Times,serif;font-size:8.8pt;color:#000;backgr
   tr{page-break-inside:avoid}
 }`;
 
+        const pdfTitleThLop = activeDot
+            ? `Bang_Thong_Ke_Ban_Tru_Dot_${activeDot}${thLopSelected ? `_Lop_${toSafeAsciiFilename(thLopSelected)}` : '_Toan_Truong'}`
+            : (thLopSelected
+                ? `Bang_Thong_Ke_Ban_Tru_Thang_${p2(so_thang)}-${so_nam}_Lop_${toSafeAsciiFilename(thLopSelected)}`
+                : `Bang_Thong_Ke_Ban_Tru_Thang_${p2(so_thang)}-${so_nam}_Toan_Truong`);
         const w = window.open('', '_blank');
         if (!w) { alert('Trình duyệt chặn popup!'); return; }
-        w.document.write(`<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Bảng thống kê bán trú tháng ${so_thang}/${so_nam}</title><style>${css}</style></head><body>${htmlPages}<script>window.onload=function(){setTimeout(window.print,400);}</script></body></html>`);
+        w.document.write(`<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>${pdfTitleThLop}</title><style>${css}</style></head><body>${htmlPages}<script>window.onload=function(){setTimeout(window.print,400);}</script></body></html>`);
         w.document.close();
     };
 
@@ -2490,7 +2495,7 @@ body{font-family:'Times New Roman',Times,serif;font-size:8.8pt;color:#000;backgr
         });
         XLSX.utils.book_append_sheet(wb, wsYTeGv, 'Chấm công YT-TB');
 
-        XLSX.writeFile(wb, `bang-cong-gv_${tuNgayGV}_den_${denNgayGV}.xlsx`);
+        XLSX.writeFile(wb, `Bang_Tinh_Cong_Ban_Tru_GV_${formatDateFileTag(tuNgayGV)}_den_${formatDateFileTag(denNgayGV)}.xlsx`);
     };
 
     // Xuất riêng file tính công Y tế (bố cục giống GV bình thường, chỉ 1 mình Cô Mai Quỳnh Châu)
@@ -2744,7 +2749,7 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
 
             const w = window.open('', '_blank');
             if (!w) return alert('Trình duyệt chặn popup!');
-            w.document.write(`<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Bảng tính công bán trú (${tuNgayDMY} đến ${denNgayDMY})</title><style>${css}</style></head><body>${htmlPages}<script>window.onload=function(){setTimeout(window.print,400);}</script></body></html>`);
+            w.document.write(`<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Bang_Tinh_Cong_Ban_Tru_GV_${formatDateFileTag(tuNgayGV)}_den_${formatDateFileTag(denNgayGV)}</title><style>${css}</style></head><body>${htmlPages}<script>window.onload=function(){setTimeout(window.print,400);}</script></body></html>`);
             w.document.close();
         } catch (err) {
             alert('Lỗi: ' + err.message);
@@ -2771,7 +2776,10 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
         ];
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'HS');
-        XLSX.writeFile(wb, `baocao-hs-${tuNgayHS}-den-${denNgayHS}.xlsx`);
+        XLSX.writeFile(
+            wb,
+            `Danh_Sach_Tong_Hop_Diem_Danh_Hoc_Sinh_${lopFilter ? `Lop_${toSafeAsciiFilename(lopFilter)}_` : ''}${formatDateFileTag(tuNgayHS)}_den_${formatDateFileTag(denNgayHS)}.xlsx`
+        );
     };
 
     // ── Hàm nạp dữ liệu HS vắng theo ngày ──
@@ -3027,7 +3035,9 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
         `;
 
         const siHsVang = resolveSchoolInfo(systemStatus, hsVangDate);
-        const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>DS_HS_Vang_${hsVangDate}</title><style>${css}</style></head><body>
+        const hsVangLoaiTag = hsVangLoai === 'an' ? 'Ca_An_Trua' : (hsVangLoai === 'ngu' ? 'Ca_Ngu_Trua' : 'Ca_Ngay');
+        const hsVangPrintTitle = `Danh_Sach_Hoc_Sinh_Vang_Phep_Ban_Tru_${hsVangLoaiTag}_Ngay_${formatDateFileTag(hsVangDate)}${hsVangLop ? `_Lop_${toSafeAsciiFilename(hsVangLop)}` : ''}`;
+        const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>${hsVangPrintTitle}</title><style>${css}</style></head><body>
             <table style="width:100%; border:none; margin-bottom:8px;">
                 <tr>
                     <td style="width:45%; text-align:center; vertical-align:top; border:none; padding:0;">
@@ -3152,7 +3162,11 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
             XLSX.utils.book_append_sheet(wb, wsNgu, 'Vang_Ngu_Trua');
         }
 
-        XLSX.writeFile(wb, `DS_HS_Vang_${hsVangLoai}_${hsVangDate}.xlsx`);
+        const hsVangLoaiExTag = hsVangLoai === 'an' ? 'Ca_An_Trua' : (hsVangLoai === 'ngu' ? 'Ca_Ngu_Trua' : 'Ca_Ngay');
+        XLSX.writeFile(
+            wb,
+            `Danh_Sach_Hoc_Sinh_Vang_Phep_Ban_Tru_${hsVangLoaiExTag}_Ngay_${formatDateFileTag(hsVangDate)}${hsVangLop ? `_Lop_${toSafeAsciiFilename(hsVangLop)}` : ''}.xlsx`
+        );
     };
 
     // ── Xử lý Báo cáo Suất ăn hàng tháng cho bên cung cấp ──
@@ -3360,7 +3374,7 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
 
         const w = window.open('', '_blank');
         if (!w) return alert('Trình duyệt chặn popup! Vui lòng cho phép mở popup để in.');
-        w.document.write(`<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>${title}</title><style>${css}</style></head><body>${htmlPage}<script>window.onload=function(){setTimeout(window.print,400);}</script></body></html>`);
+        w.document.write(`<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Tong_Hop_So_Luong_Suat_An_Hang_Ngay_Thang_${pM}-${suatAnYear}</title><style>${css}</style></head><body>${htmlPage}<script>window.onload=function(){setTimeout(window.print,400);}</script></body></html>`);
         w.document.close();
     };
 
@@ -3442,7 +3456,7 @@ h1{font-size:15pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
 
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, `Suat_An_T${pM}_${suatAnYear}`);
-        XLSX.writeFile(wb, `Bao_Cao_Suat_An_Thang_${pM}_${suatAnYear}.xlsx`);
+        XLSX.writeFile(wb, `Tong_Hop_So_Luong_Suat_An_Hang_Ngay_Thang_${pM}-${suatAnYear}.xlsx`);
     };
 
     if (user?.role === 'giao_vien' || user?.is_giao_vien) {

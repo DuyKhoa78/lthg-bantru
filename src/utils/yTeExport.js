@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { formatDateDMY } from './stringUtils';
+import { formatDateDMY, formatDateFileTag } from './stringUtils';
 import { resolveSchoolInfo } from './schoolInfo';
 
 export const DEFAULT_DON_GIA_Y_TE = 70000;
@@ -256,7 +256,7 @@ export function exportYTeExcel({
 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'ChamCongYT_TB');
-  XLSX.writeFile(wb, `bang-cham-cong-y-te-thiet-bi_${tuNgay}_den_${denNgay}.xlsx`);
+  XLSX.writeFile(wb, `Bang_Cham_Cong_Cong_Tac_Y_Te_Va_Thiet_Bi_Dien_${formatDateFileTag(tuNgay)}_den_${formatDateFileTag(denNgay)}.xlsx`);
 }
 
 /** Xuất / In PDF A4 Landscape BẢNG CHẤM CÔNG CÔNG TÁC Y TẾ VÀ CÔNG TÁC THIẾT BỊ ĐIỆN (không cột Thành tiền) */
@@ -310,7 +310,7 @@ h1{font-size:14pt;font-weight:bold;text-align:center;text-transform:uppercase;ma
 @page{size:A4 landscape;margin:8mm 10mm;}
 @media print{body{padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}*{color:#000!important}.dt th{background:#ececec!important}}`;
 
-  const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Bảng chấm công Công tác Y tế và Công tác Thiết bị điện (${tuDMY} đến ${denDMY})</title><style>${css}</style></head>
+  const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Bang_Cham_Cong_Cong_Tac_Y_Te_Va_Thiet_Bi_Dien_${formatDateFileTag(tuNgay)}_den_${formatDateFileTag(denNgay)}</title><style>${css}</style></head>
 <body>
   <div class="hdr-inner-an">
     <table style="width:100%; border:none;">

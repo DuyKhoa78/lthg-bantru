@@ -2,6 +2,28 @@ export const removeAccents = (str) => {
   return str ? str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D") : "";
 };
 
+export const toSafeAsciiFilename = (str) => {
+  if (!str) return "Tai_Lieu_Ban_Tru";
+  return removeAccents(String(str))
+    .replace(/\//g, "-")
+    .replace(/[\\:*?"<>|–—()[\]{}%]+/g, " ")
+    .trim()
+    .replace(/\s+/g, "_")
+    .replace(/_*-_*/g, "-")
+    .replace(/_{2,}/g, "_")
+    .replace(/^[_-]+|[_-]+$/g, "");
+};
+
+export const formatDateFileTag = (dateStr) => {
+  if (!dateStr) return "";
+  const clean = String(dateStr).split("T")[0];
+  const parts = clean.split("-");
+  if (parts.length === 3 && parts[0].length === 4) {
+    return `${parts[2]}-${parts[1]}-${parts[0]}`;
+  }
+  return toSafeAsciiFilename(clean);
+};
+
 export const formatDateDMY = (dateStr) => {
   if (!dateStr) return '';
   const clean = String(dateStr).split('T')[0];

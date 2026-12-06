@@ -6,7 +6,7 @@ import api from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
 import { useAlert } from '../../hooks/useAlert.jsx';
 import { resolveSchoolInfo } from '../../utils/schoolInfo';
-import { escapeHtml } from '../../utils/stringUtils';
+import { escapeHtml, formatDateFileTag } from '../../utils/stringUtils';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import '../../styles/admin.css';
 import './ThucDon.css';
@@ -596,7 +596,7 @@ export default function ThucDon() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `Mau_Thuc_Don_Tuan_${weekMonday}.xlsx`;
+      a.download = `Mau_Thuc_Don_Ban_Tru_Tuan_${formatDateFileTag(weekMonday)}.xlsx`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -876,7 +876,7 @@ export default function ThucDon() {
 <html lang="vi">
 <head>
 <meta charset="UTF-8" />
-<title>Thực đơn Bán trú - Tuần ${fmtWeekRange(weekMonday)}</title>
+<title>Danh_Sach_Thuc_Don_Ban_Tru_Tuan_${formatDateFileTag(weekMonday)}</title>
 <style>
   @page { size: A4 landscape; margin: 10mm 12mm; }
   * { box-sizing: border-box; }
@@ -1121,7 +1121,7 @@ export default function ThucDon() {
       const dataUrl = canvas.toDataURL('image/png');
       const a = document.createElement('a');
       a.href = dataUrl;
-      a.download = `Thuc_Don_Ban_Tru_Tuan_${weekMonday}.png`;
+      a.download = `Danh_Sach_Thuc_Don_Ban_Tru_Tuan_${formatDateFileTag(weekMonday)}.png`;
       document.body.appendChild(a);
       a.click();
       a.remove();

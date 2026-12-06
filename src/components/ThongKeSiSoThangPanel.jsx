@@ -228,7 +228,8 @@ export default function ThongKeSiSoThangPanel({ user }) {
         ws2['!cols'] = [{ wch: 6 }, { wch: 18 }, { wch: 10 }, ...months.map(() => ({ wch: 18 }))];
         XLSX.utils.book_append_sheet(wb, ws2, `TongHop_CaNam`);
 
-        XLSX.writeFile(wb, `ThongKe_SiSo_BanTru_Thang_${sm.month}_${sm.year}.xlsx`);
+        const mPad = String(sm.month).padStart(2, '0');
+        XLSX.writeFile(wb, `Bang_Thong_Ke_Si_So_Hoc_Sinh_Ban_Tru_Thang_${mPad}-${sm.year}.xlsx`);
     };
 
     const handlePrintPDF = () => {
@@ -295,7 +296,7 @@ export default function ThongKeSiSoThangPanel({ user }) {
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<title>Thống kê Sĩ số Bán trú ${sm.label}</title>
+<title>Bang_Thong_Ke_Si_So_Hoc_Sinh_Ban_Tru_Thang_${String(sm.month).padStart(2, '0')}-${sm.year}</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body { font-family: 'Times New Roman', Times, serif; font-size: 10.5pt; color: #000; padding: 15px; }

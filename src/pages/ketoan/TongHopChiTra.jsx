@@ -4,7 +4,7 @@ import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import api from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
-import { docSoThanhChu, formatDateDMY, formatVND, formatDonGia, formatTien } from '../../utils/stringUtils';
+import { docSoThanhChu, formatDateDMY, formatVND, formatDonGia, formatTien, toSafeAsciiFilename } from '../../utils/stringUtils';
 import { resolveSchoolInfo } from '../../utils/schoolInfo';
 import DoanhThuQuanLyPanel from './DoanhThuQuanLyPanel';
 import './TongHopChiTra.css';
@@ -1057,15 +1057,11 @@ export default function TongHopChiTra() {
             const blob = new Blob([res.data], {
                 type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             });
-            const safeKyLabel = String(kyInfo?.ten_ky || `Kỳ ${kyInfo?.id || ''}`)
-                .trim()
-                .replace(/\//g, '-')
-                .replace(/[\\:*?"<>|]+/g, '-')
-                .replace(/\s+/g, ' ');
+            const safeKyLabel = toSafeAsciiFilename(kyInfo?.ten_ky || `Ky_${kyInfo?.id || ''}`);
             const downloadUrl = window.URL.createObjectURL(blob);
             const link = document.createElement('a');
             link.href = downloadUrl;
-            link.setAttribute('download', `Bảng tổng hợp chi trả công tác phục vụ bán trú - ${safeKyLabel}.xlsx`);
+            link.setAttribute('download', `Bang_Tong_Hop_Chi_Tra_Cong_Tac_Phuc_Vu_Ban_Tru_${safeKyLabel}.xlsx`);
             document.body.appendChild(link);
             link.click();
             link.remove();
@@ -1249,7 +1245,7 @@ export default function TongHopChiTra() {
       <html>
       <head>
         <meta charset="utf-8"/>
-        <title>BẢNG TỔNG HỢP CB-GV-NV THAM GIA CÔNG TÁC BÁN TRÚ NH ${effectiveNamHoc}${cleanKyTen ? ' - ' + cleanKyTen : ''}</title>
+        <title>Bang_Tong_Hop_CB-GV-NV_Tham_Gia_Cong_Tac_Ban_Tru_NH_${effectiveNamHoc}${cleanKyTen ? '_' + toSafeAsciiFilename(cleanKyTen) : ''}</title>
         <style>
           @page { size: A4 landscape; margin: 5mm 6mm 5mm 6mm; }
           * { box-sizing: border-box; }
@@ -1513,12 +1509,8 @@ export default function TongHopChiTra() {
                 }
             }
 
-            const safePdfKy = String(cleanKyTen || kyInfo?.ten_ky || `NH ${effectiveNamHoc}`)
-                .trim()
-                .replace(/\//g, '-')
-                .replace(/[\\:*?"<>|]+/g, '-')
-                .replace(/\s+/g, ' ');
-            pdf.save(`Bảng tổng hợp CB-GV-NV tham gia công tác bán trú - ${safePdfKy}.pdf`);
+            const safePdfKy = toSafeAsciiFilename(cleanKyTen || kyInfo?.ten_ky || `NH_${effectiveNamHoc}`);
+            pdf.save(`Bang_Tong_Hop_CB-GV-NV_Tham_Gia_Cong_Tac_Ban_Tru_NH_${effectiveNamHoc}_${safePdfKy}.pdf`);
         } catch (err) {
             console.error('Lỗi xuất file PDF:', err);
             alert('Không thể tạo file PDF: ' + err.message);
