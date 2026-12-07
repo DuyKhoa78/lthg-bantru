@@ -736,8 +736,8 @@ export default function DoanhThuQuanLyPanel({
             const maxW = pageW - marginX * 2;
             const maxH = pageH - marginY * 2;
 
+            const renderedPages = [];
             for (let i = 0; i < pagesHtml.length; i++) {
-                if (i > 0) pdf.addPage('a4', 'landscape');
                 container.style.width = `${renderWidthPx}px`;
                 container.innerHTML = `${SCOPED_REPORT_STYLE}<div class="dt-pdf-root">${pagesHtml[i]}</div>`;
                 await new Promise((r) => setTimeout(r, 100));
@@ -752,17 +752,26 @@ export default function DoanhThuQuanLyPanel({
                     width: actualW,
                     windowWidth: actualW,
                 });
-
-                const imgData = canvas.toDataURL('image/jpeg', 0.98);
-                let targetW = maxW;
-                let targetH = (canvas.height * maxW) / canvas.width;
-                if (targetH > maxH) {
-                    targetH = maxH;
-                    targetW = (canvas.width * maxH) / canvas.height;
-                }
-                const xOffset = (pageW - targetW) / 2;
-                pdf.addImage(imgData, 'JPEG', xOffset, marginY, targetW, targetH, undefined, 'FAST');
+                renderedPages.push({
+                    imgData: canvas.toDataURL('image/jpeg', 0.98),
+                    width: canvas.width,
+                    height: canvas.height,
+                });
             }
+
+            // Dùng chung 1 tỷ lệ scale cho mọi trang để Trang 1 và Trang 2 luôn bằng nhau tuyệt đối
+            const uniformScale = renderedPages.reduce(
+                (minScale, p) => Math.min(minScale, maxW / p.width, maxH / p.height),
+                Infinity
+            );
+
+            renderedPages.forEach((p, i) => {
+                if (i > 0) pdf.addPage('a4', 'landscape');
+                const targetW = p.width * uniformScale;
+                const targetH = p.height * uniformScale;
+                const xOffset = (pageW - targetW) / 2;
+                pdf.addImage(p.imgData, 'JPEG', xOffset, marginY, targetW, targetH, undefined, 'FAST');
+            });
 
             pdf.save(fileName);
         } catch (err) {
@@ -981,34 +990,43 @@ export default function DoanhThuQuanLyPanel({
             )
             .join('');
 
+        const bqlBigFontCss = `<style>
+            .dt-pdf-root .bql-doc-title { font-size: 15pt !important; font-weight: bold; }
+            .dt-pdf-root .bql-meta-lines { font-size: 11pt !important; line-height: 1.55 !important; margin-bottom: 12px !important; }
+            .dt-pdf-root table.dt.bql-print-tbl th,
+            .dt-pdf-root table.dt.bql-print-tbl td { font-size: 11.5pt !important; padding: 6px 7px !important; line-height: 1.3 !important; }
+            .dt-pdf-root .bql-words-line { font-size: 11.5pt !important; }
+            .dt-pdf-root .bql-sig-block { font-size: 11.5pt !important; }
+        </style>`;
+
         return [
-            `<table class="hdr"><tr>
+            `${bqlBigFontCss}<table class="hdr"><tr>
                 <td style="width:50%;text-align:center;vertical-align:top;">
-                    <div style="font-size:10pt;">SỞ GIÁO DỤC VÀ ĐÀO TẠO TP. HỒ CHÍ MINH</div>
+                    <div style="font-size:11pt;">SỞ GIÁO DỤC VÀ ĐÀO TẠO TP. HỒ CHÍ MINH</div>
                     ${si.tenTruongHeaderBlockHtml}
                 </td>
                 <td style="width:50%;text-align:center;vertical-align:top;">
-                    <div style="font-size:10pt;font-weight:bold;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
-                    <div style="font-size:10pt;font-weight:bold;text-decoration:underline;">Độc lập - Tự do - Hạnh phúc</div>
+                    <div style="font-size:11pt;font-weight:bold;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+                    <div style="font-size:11pt;font-weight:bold;text-decoration:underline;">Độc lập - Tự do - Hạnh phúc</div>
                 </td>
             </tr></table>
-            <div style="text-align:center;margin:10px 0 8px;">
-                <div style="font-size:13.5pt;font-weight:bold;">CHI HỖ TRỢ BAN QUẢN LÝ PHỤC VỤ BÁN TRÚ - THÁNG ${mStr}/${nam}</div>
+            <div style="text-align:center;margin:14px 0 12px;">
+                <div class="bql-doc-title">CHI HỖ TRỢ BAN QUẢN LÝ PHỤC VỤ BÁN TRÚ - THÁNG ${mStr}/${nam}</div>
             </div>
-            <div style="margin-bottom:8px;line-height:1.5;font-size:10pt;">
+            <div class="bql-meta-lines">
                 <div>• Doanh thu thực thu tháng ${mStr}/${nam}: <strong>${(liveBql.doanh_thu || 0).toLocaleString('vi-VN')} đ</strong> — Trừ thuế ${liveBql.ty_le_thue}% (<strong>${(liveBql.thue_2 || 0).toLocaleString('vi-VN')} đ</strong>) → Doanh số tính thu nhập (100%): <strong>${(liveBql.tien_sau_thue || 0).toLocaleString('vi-VN')} đ</strong></div>
                 <div>• Trích chi ${liveBql.ty_le_qlbt}% cho công tác quản lý điều hành: <strong>${(liveBql.quy_qlbt || 0).toLocaleString('vi-VN')} đ</strong> — Tổng hệ số: <strong>${liveBql.tong_he_so}</strong> — Đơn giá bình quân: <strong>${Math.round(liveBql.don_gia_he_so || 0).toLocaleString('vi-VN')} đ</strong></div>
             </div>
-            <table class="dt">
+            <table class="dt bql-print-tbl" style="table-layout:fixed;">
                 <thead>
                     <tr>
-                        <th style="width:44px;">STT</th>
-                        <th>HỌ VÀ TÊN</th>
-                        <th style="width:160px;">NHIỆM VỤ</th>
-                        <th style="width:75px;">HỆ SỐ</th>
-                        <th style="width:140px;">SỐ TIỀN</th>
-                        <th style="width:155px;">SỐ TÀI KHOẢN</th>
-                        <th style="width:140px;">GHI CHÚ</th>
+                        <th style="width:5%;">STT</th>
+                        <th style="width:23%;">HỌ VÀ TÊN</th>
+                        <th style="width:20%;">NHIỆM VỤ</th>
+                        <th style="width:8%;">HỆ SỐ</th>
+                        <th style="width:14%;">SỐ TIỀN</th>
+                        <th style="width:16%;">SỐ TÀI KHOẢN</th>
+                        <th style="width:14%;">GHI CHÚ</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -1021,8 +1039,8 @@ export default function DoanhThuQuanLyPanel({
                     </tr>
                 </tbody>
             </table>
-            <div style="margin-top:8px;font-size:10pt;">Số tiền bằng chữ: <strong><em>${docSoThanhChu(liveBql.tong_tien_chi)}</em></strong></div>
-            <div style="display:flex;justify-content:space-between;margin-top:14px;">
+            <div class="bql-words-line" style="margin-top:10px;">Số tiền bằng chữ: <strong><em>${docSoThanhChu(liveBql.tong_tien_chi)}</em></strong></div>
+            <div class="bql-sig-block" style="display:flex;justify-content:space-between;margin-top:16px;">
                 <div style="flex:1;text-align:center;">
                     <div style="height:16px;"></div>
                     <div style="font-weight:bold;">PHỤ TRÁCH KẾ TOÁN</div>
@@ -1050,7 +1068,7 @@ export default function DoanhThuQuanLyPanel({
         exportPagesToLandscapePdf(
             buildBqlPagesHtml(),
             `Chi_Ho_Tro_Ban_Quan_Ly_Phuc_Vu_Ban_Tru_35_Thang_${mStr}-${nam}.pdf`,
-            1180
+            980
         );
     };
 
@@ -1107,10 +1125,10 @@ export default function DoanhThuQuanLyPanel({
         const dateFooter = `TP. Hồ Chí Minh, ngày ${now.getDate()} tháng ${now.getMonth() + 1} năm ${now.getFullYear()}`;
 
         const allRows = liveGvcn.rows || [];
-        // Ngắt trang tự nhiên theo khổ A4 ngang (lấp đầy trang 1, không để trang cuối chỉ có 1-3 dòng + Tổng cộng)
+        // Ngắt trang tự nhiên theo khổ A4 ngang cỡ chữ lớn (11pt): 17 dòng vừa đầy trang 1, trang 2 đồng bộ kích thước 100%
         const chunks = [];
-        const firstPageFull = 23;
-        const maxSinglePageWithFooter = 16;
+        const firstPageFull = 17;
+        const maxSinglePageWithFooter = 13;
         const minLastPageRows = 5;
         if (allRows.length <= maxSinglePageWithFooter) {
             chunks.push(allRows);
@@ -1124,7 +1142,7 @@ export default function DoanhThuQuanLyPanel({
                 }
                 if (remaining <= firstPageFull) {
                     // Tránh để trang cuối chỉ còn dòng Tổng cộng hoặc quá ít dòng
-                    const take = Math.max(10, remaining - minLastPageRows);
+                    const take = Math.max(9, remaining - minLastPageRows);
                     chunks.push(allRows.slice(start, start + take));
                     start += take;
                 } else {
@@ -1138,6 +1156,13 @@ export default function DoanhThuQuanLyPanel({
                 }
             }
         }
+        const gvcnBigFontCss = `<style>
+            .dt-pdf-root .gvcn-doc-title { font-size: 14.5pt !important; font-weight: bold; }
+            .dt-pdf-root table.dt.gvcn-print-tbl th,
+            .dt-pdf-root table.dt.gvcn-print-tbl td { font-size: 11pt !important; padding: 4.8px 6px !important; line-height: 1.28 !important; }
+            .dt-pdf-root .gvcn-words-line { font-size: 11pt !important; }
+            .dt-pdf-root .gvcn-sig-block { font-size: 11pt !important; }
+        </style>`;
 
         return chunks.map((pageRows, pIdx) => {
             const isFirst = pIdx === 0;
@@ -1170,9 +1195,9 @@ export default function DoanhThuQuanLyPanel({
                     </td>
                 </tr></table>
                 <div style="text-align:center;margin:14px 0 14px;">
-                    <div style="font-size:13pt;font-weight:bold;">BẢNG CHI GVCN CÔNG TÁC QUẢN LÝ HỌC SINH BÁN TRÚ THÁNG ${mStr}/${nam}</div>
+                    <div class="gvcn-doc-title">BẢNG CHI GVCN CÔNG TÁC QUẢN LÝ HỌC SINH BÁN TRÚ THÁNG ${mStr}/${nam}</div>
                 </div>`
-                : `<div style="text-align:right;font-size:9.5pt;font-style:italic;margin-bottom:8px;">Bảng chi GVCN Tháng ${mStr}/${nam} — Trang ${pIdx + 1}/${chunks.length}</div>`;
+                : `<div style="text-align:right;font-size:10.5pt;font-style:italic;margin-bottom:8px;">Bảng chi GVCN Tháng ${mStr}/${nam} — Trang ${pIdx + 1}/${chunks.length}</div>`;
 
             const totalRow = isLast
                 ? `<tr style="background:#e2e8f0;font-weight:bold;">
@@ -1187,8 +1212,8 @@ export default function DoanhThuQuanLyPanel({
                 : '';
 
             const footerBlock = isLast
-                ? `<div style="margin-top:8px;font-size:10pt;">Số tiền bằng chữ: <strong><em>${docSoThanhChu(liveGvcn.tongLanh)}</em></strong></div>
-                <div style="display:flex;justify-content:space-between;margin-top:12px;">
+                ? `<div class="gvcn-words-line" style="margin-top:10px;">Số tiền bằng chữ: <strong><em>${docSoThanhChu(liveGvcn.tongLanh)}</em></strong></div>
+                <div class="gvcn-sig-block" style="display:flex;justify-content:space-between;margin-top:14px;">
                     <div style="flex:1;text-align:center;">
                         <div style="height:16px;"></div>
                         <div style="font-weight:bold;">PHỤ TRÁCH KẾ TOÁN</div>
@@ -1206,19 +1231,19 @@ export default function DoanhThuQuanLyPanel({
                 </div>`
                 : '';
 
-            return `${headerBlock}
-            <table class="dt">
+            return `${gvcnBigFontCss}${headerBlock}
+            <table class="dt gvcn-print-tbl" style="table-layout:fixed;">
                 <thead>
                     <tr>
-                        <th style="width:40px;">STT</th>
-                        <th>HỌ VÀ TÊN</th>
-                        <th style="width:65px;">GVCN</th>
-                        <th style="width:82px;">SL HS BÁN TRÚ</th>
-                        <th style="width:96px;">GVCN</th>
-                        <th style="width:128px;">CHI THEO SL HS (${(liveGvcn.donGiaHs / 1000).toFixed(0)}.000Đ/HS)</th>
-                        <th style="width:110px;">SỐ TIỀN LÃNH</th>
-                        <th style="width:140px;">SỐ TÀI KHOẢN</th>
-                        <th style="width:110px;">GHI CHÚ</th>
+                        <th style="width:4%;">STT</th>
+                        <th style="width:23%;">HỌ VÀ TÊN</th>
+                        <th style="width:7%;">GVCN</th>
+                        <th style="width:9%;">SL HS BÁN TRÚ</th>
+                        <th style="width:11%;">GVCN</th>
+                        <th style="width:13%;">CHI THEO SL HS (${(liveGvcn.donGiaHs / 1000).toFixed(0)}.000Đ/HS)</th>
+                        <th style="width:11%;">SỐ TIỀN LÃNH</th>
+                        <th style="width:13%;">SỐ TÀI KHOẢN</th>
+                        <th style="width:9%;">GHI CHÚ</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -1239,7 +1264,7 @@ export default function DoanhThuQuanLyPanel({
         exportPagesToLandscapePdf(
             buildGvcnPagesHtml(),
             `Bang_Chi_GVCN_Cong_Tac_Quan_Ly_Hoc_Sinh_Ban_Tru_Thang_${mStr}-${nam}.pdf`,
-            1200
+            980
         );
     };
 
