@@ -1174,8 +1174,8 @@ export default function DoanhThuQuanLyPanel({
                     <td class="tl" style="font-weight:bold;">${r.ho_ten || ''}</td>
                     <td class="tc" style="font-weight:bold;">${r.lop}</td>
                     <td class="tc">${r.so_hs}</td>
-                    <td class="tr">${formatTien(r.tien_gvcn) || '0'}</td>
                     <td class="tr">${formatTien(r.tien_theo_hs) || '0'}</td>
+                    <td class="tr">${formatTien(r.tien_gvcn) || '0'}</td>
                     <td class="tr" style="font-weight:bold;">${formatTien(r.so_tien_lanh) || '0'}</td>
                     <td class="tc">${r.so_tai_khoan || ''}</td>
                     <td class="tl">${r.ghi_chu || ''}</td>
@@ -1203,8 +1203,8 @@ export default function DoanhThuQuanLyPanel({
                 ? `<tr style="background:#e2e8f0;font-weight:bold;">
                     <td colspan="3" class="tc">TỔNG CỘNG</td>
                     <td class="tc">${liveGvcn.tongHs}</td>
-                    <td class="tr">${formatTien(liveGvcn.tongGvcn) || '0'}</td>
                     <td class="tr">${formatTien(liveGvcn.tongTheoHs) || '0'}</td>
+                    <td class="tr">${formatTien(liveGvcn.tongGvcn) || '0'}</td>
                     <td class="tr">${formatTien(liveGvcn.tongLanh) || '0'}</td>
                     <td></td>
                     <td></td>
@@ -1239,8 +1239,8 @@ export default function DoanhThuQuanLyPanel({
                         <th style="width:23%;">HỌ VÀ TÊN</th>
                         <th style="width:7%;">GVCN</th>
                         <th style="width:9%;">SL HS BÁN TRÚ</th>
-                        <th style="width:11%;">GVCN</th>
                         <th style="width:13%;">CHI THEO SL HS (${(liveGvcn.donGiaHs / 1000).toFixed(0)}.000Đ/HS)</th>
+                        <th style="width:11%;">GVCN</th>
                         <th style="width:11%;">SỐ TIỀN LÃNH</th>
                         <th style="width:13%;">SỐ TÀI KHOẢN</th>
                         <th style="width:9%;">GHI CHÚ</th>
@@ -2253,13 +2253,13 @@ export default function DoanhThuQuanLyPanel({
                                         <div>SL HS cuối tháng</div>
                                         <div style={{ fontSize: '0.68rem', fontWeight: 500, color: '#64748b' }}>Từ CSDL</div>
                                     </th>
-                                    <th style={{ width: 110, minWidth: 110, textAlign: 'right' }} title="Phụ cấp cứng GVCN (không sửa tay)">
-                                        <div>Phụ cấp GVCN</div>
-                                        <div style={{ fontSize: '0.68rem', fontWeight: 500, color: '#64748b' }}>Cố định</div>
-                                    </th>
                                     <th style={{ width: 138, minWidth: 138, textAlign: 'right' }} title="Công thức tự động (không sửa tay): = SL HS cuối tháng × 10.000đ">
                                         <div>Chi theo SL HS ({(liveGvcn.donGiaHs / 1000).toFixed(0)}k/HS)</div>
                                         <div style={{ fontSize: '0.68rem', fontWeight: 500, color: '#64748b' }}>Công thức tự động</div>
+                                    </th>
+                                    <th style={{ width: 110, minWidth: 110, textAlign: 'right' }} title="Phụ cấp cứng GVCN (không sửa tay)">
+                                        <div>Phụ cấp GVCN</div>
+                                        <div style={{ fontSize: '0.68rem', fontWeight: 500, color: '#64748b' }}>Cố định</div>
                                     </th>
                                     <th style={{ width: 125, minWidth: 125, textAlign: 'right' }} title="Công thức tự động (không sửa tay): = Phụ cấp GVCN + Chi theo SL HS">
                                         <div>Số tiền lãnh</div>
@@ -2292,8 +2292,8 @@ export default function DoanhThuQuanLyPanel({
                                     <td style={{ background: '#f8fafc', cursor: 'default', userSelect: 'none', textAlign: 'center', fontWeight: 700, color: '#0f172a' }}>
                                         {r.so_hs}
                                     </td>
-                                    <td className="money-cell" style={{ background: '#f8fafc', cursor: 'default', userSelect: 'none' }}>{formatTien(r.tien_gvcn) || '0'}</td>
                                     <td className="money-cell" style={{ background: '#f8fafc', cursor: 'default', userSelect: 'none' }}>{formatTien(r.tien_theo_hs) || '0'}</td>
+                                    <td className="money-cell" style={{ background: '#f8fafc', cursor: 'default', userSelect: 'none' }}>{formatTien(r.tien_gvcn) || '0'}</td>
                                     <td className="money-cell" style={{ background: '#f8fafc', cursor: 'default', userSelect: 'none', fontWeight: 800, color: '#047857' }}>
                                         {formatTien(r.so_tien_lanh) || '0'}
                                     </td>
@@ -2337,10 +2337,10 @@ export default function DoanhThuQuanLyPanel({
                                 </td>
                                 <td style={{ textAlign: 'center', fontWeight: 800 }}>{liveGvcn.tongHs}</td>
                                 <td className="money-cell" style={{ fontWeight: 800 }}>
-                                    {formatTien(liveGvcn.tongGvcn) || '0'}
+                                    {formatTien(liveGvcn.tongTheoHs) || '0'}
                                 </td>
                                 <td className="money-cell" style={{ fontWeight: 800 }}>
-                                    {formatTien(liveGvcn.tongTheoHs) || '0'}
+                                    {formatTien(liveGvcn.tongGvcn) || '0'}
                                 </td>
                                 <td className="money-cell" style={{ fontWeight: 900, color: '#047857' }}>
                                     {formatTien(liveGvcn.tongLanh) || '0'}
