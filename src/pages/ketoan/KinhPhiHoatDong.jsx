@@ -1717,9 +1717,10 @@ export default function KinhPhiHoatDong() {
           .summary-table td.label { text-align: left; white-space: nowrap; }
           .summary-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
           .summary-table td.tc-col { background: #ecfdf5 !important; color: #047857 !important; font-weight: 700; }
-          .summary-table tr.sum-red td { background: #f0fdf4 !important; color: #065f46 !important; font-weight: 700; border-top: 1.5px solid #059669; }
-          .summary-table tr.sum-red td.tc-col { background: #a7f3d0 !important; color: #064e3b !important; font-weight: 800; }
-          .summary-table tr.bottom-double td { border-bottom: 3px double #1e293b; }
+          .summary-table tr.sum-red td { background: #e0f2fe !important; color: #b91c1c !important; font-weight: 700; border-top: 1.5px solid #0284c7; }
+          .summary-table tr.sum-red td.tc-col { background: #bae6fd !important; color: #b91c1c !important; font-weight: 800; }
+          .summary-table tr.sum-red.bottom-double td { background: #dcfce7 !important; color: #b91c1c !important; border-top: 1px solid #059669; border-bottom: 3px double #1e293b; }
+          .summary-table tr.sum-red.bottom-double td.tc-col { background: #86efac !important; color: #b91c1c !important; }
           .doc-signatures { display: flex; justify-content: space-between; margin-top: 22px; padding: 0 28px; font-size: 11.5pt; }
           .sig-col { text-align: center; min-width: 240px; }
           .sig-date { font-style: italic; margin-bottom: 4px; }

@@ -1117,20 +1117,27 @@
 }
 
 .kphd-matrix-table tr.matrix-red-row td {
-  background: #dcfce7 !important;
-  color: #064e3b !important;
+  background: #e0f2fe !important;
+  color: #b91c1c !important;
   font-weight: 800 !important;
   border-top: 1px solid #000000;
 }
 
 .kphd-matrix-table tr.matrix-red-row td.tc-cell {
-  background: #86efac !important;
-  color: #064e3b !important;
+  background: #bae6fd !important;
+  color: #b91c1c !important;
   font-weight: 900 !important;
 }
 
-.kphd-matrix-table tr.matrix-bottom-double td {
+.kphd-matrix-table tr.matrix-red-row.matrix-bottom-double td {
+  background: #dcfce7 !important;
+  color: #b91c1c !important;
   border-bottom: none !important;
+}
+
+.kphd-matrix-table tr.matrix-red-row.matrix-bottom-double td.tc-cell {
+  background: #86efac !important;
+  color: #b91c1c !important;
 }
 
 .kphd-excel-grid thead th.red-rate {
