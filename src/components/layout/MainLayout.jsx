@@ -15,6 +15,7 @@ export default function MainLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const isFlushPage = location.pathname.startsWith('/tong-hop-chi-tra');
+  const isKinhPhiPage = location.pathname.startsWith('/quan-ly-kinh-phi-hoat-dong');
 
   useEffect(() => {
     const handler = () => {
@@ -56,7 +57,7 @@ export default function MainLayout() {
         onToggle={toggle}
       />
       <main
-        className={`main-content${!isMobile && collapsed ? ' sidebar-collapsed' : ''}${isFlushPage ? ' thct-flush-main' : ''}`}
+        className={`main-content${!isMobile && collapsed ? ' sidebar-collapsed' : ''}${isFlushPage ? ' thct-flush-main' : ''}${isKinhPhiPage ? ' kphd-layout-main' : ''}`}
         id="mainContent"
       >
         {/* Banner cảnh báo Admin khi đang bật Chế độ bảo trì */}
@@ -101,7 +102,7 @@ export default function MainLayout() {
           </div>
         )}
 
-        <div className={`card-wrap${isFlushPage ? ' thct-flush-card' : ''}`}>
+        <div className={`card-wrap${isFlushPage ? ' thct-flush-card' : ''}${isKinhPhiPage ? ' kphd-layout-card' : ''}`}>
           <Outlet />
         </div>
       </main>

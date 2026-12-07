@@ -52,7 +52,6 @@ export default function BaoCaoTrucModal({
     const [ngay, setNgay] = useState(initialNgay || new Date().toISOString().split('T')[0]);
     const [hoTenGV, setHoTenGV] = useState('');
     const [maPhong, setMaPhong] = useState(initialMaPhong || '');
-    const [userIsGiamSat, setUserIsGiamSat] = useState(Boolean(isGiamSat));
     const [daBaoCaoBoiAi, setDaBaoCaoBoiAi] = useState('');
 
     // Dữ liệu theo form
@@ -65,7 +64,6 @@ export default function BaoCaoTrucModal({
     const [vsatThucPham, setVsatThucPham] = useState('');
 
     // Trạng thái báo cáo
-    const [linkGoogleForm, setLinkGoogleForm] = useState('https://forms.gle/6B4GC5aG1KyEuQTaA');
     const [daBaoCao, setDaBaoCao] = useState(false);
     const [thoiGianBaoCao, setThoiGianBaoCao] = useState(null);
 
@@ -117,11 +115,9 @@ export default function BaoCaoTrucModal({
                 setLiveData(live);
 
                 setHoTenGV(data.ho_ten_gv || '');
-                setLinkGoogleForm(data.link_google_form || 'https://forms.gle/6B4GC5aG1KyEuQTaA');
                 setDaBaoCao(Boolean(data.da_bao_cao));
                 setDaBaoCaoBoiAi(data.da_bao_cao_boi_ai || '');
                 const isSupportOnly = Boolean(data.is_ho_tro_an_only || isGiamSat);
-                setUserIsGiamSat(isSupportOnly);
                 if (isSupportOnly && targetCa !== 1) {
                     setCaTruc(2);
                 }
@@ -185,7 +181,6 @@ export default function BaoCaoTrucModal({
             setCaTruc(currentCa);
             setNgay(currentNgay);
             setMaPhong(currentPhong);
-            setUserIsGiamSat(Boolean(isGiamSat || currentCa === 2));
             setErrorMessage('');
             setSuccessMessage('');
 
@@ -206,12 +201,6 @@ export default function BaoCaoTrucModal({
             }
         }
     }, [isOpen, initialNgay, initialCaTruc, initialMaPhong, roomList, isGiamSat, loadAutoInfo]);
-
-    // Chuyển ca trực trong modal
-    const handleSwitchCaTruc = (newCa) => {
-        setCaTruc(newCa);
-        loadAutoInfo(ngay, newCa, maPhong);
-    };
 
     // Đếm số lượng HS vắng từ danh sách
     const calculatedAbsentCount = useMemo(() => {

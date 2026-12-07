@@ -29,6 +29,7 @@ const CauHinh       = lazy(() => import('./pages/quanli/CauHinh'));
 const Profile       = lazy(() => import('./pages/accounts/Profile'));
 const TaiKhoan      = lazy(() => import('./pages/quanli/TaiKhoan'));
 const TongHopChiTra = lazy(() => import('./pages/ketoan/TongHopChiTra'));
+const KinhPhiHoatDong = lazy(() => import('./pages/ketoan/KinhPhiHoatDong'));
 
 import { useAuth } from './hooks/useAuth';
 
@@ -85,6 +86,10 @@ function AppRoutes() {
         <Route
           path="/tong-hop-chi-tra"
           element={canAccessChiTra ? <TongHopChiTra /> : <Navigate to="/" replace />}
+        />
+        <Route
+          path="/quan-ly-kinh-phi-hoat-dong"
+          element={canAccessChiTra ? <KinhPhiHoatDong /> : <Navigate to="/" replace />}
         />
 
         {/* Quản lý */}
