@@ -1697,7 +1697,10 @@ export default function TongHopChiTra() {
                 mainInfo = `${recipient.ho_ten} | Trực phòng: ${formatVND(amount)} (${effectiveDays} ca ngủ × ${formatVND(dg)})`;
             } else if (col.ma_khoan_chi === 'bt_an') {
                 const dg = effectiveDonGia || 100000;
-                mainInfo = `${recipient.ho_ten} | Bán trú ăn: ${formatVND(amount)} (${effectiveDays} ca ăn × ${formatVND(dg)})`;
+                const isChau = String(recipient.ho_ten || '').toLowerCase().includes('quỳnh châu');
+                mainInfo = isChau
+                    ? `${recipient.ho_ten} | Kiểm tra bán trú Vệ sinh an toàn thực phẩm: ${formatVND(amount)} (${effectiveDays} ngày × ${formatVND(dg)})\n• Đồng bộ từ CSDL Điểm danh Y tế (Cô Mai Quỳnh Châu)`
+                    : `${recipient.ho_ten} | Bán trú ăn: ${formatVND(amount)} (${effectiveDays} ca ăn × ${formatVND(dg)})`;
             } else if (col.ma_khoan_chi === 'gs_an') {
                 const dg = effectiveDonGia || 100000;
                 mainInfo = `${recipient.ho_ten} | Giám sát ăn: ${formatVND(amount)} (${effectiveDays} ca GS × ${formatVND(dg)})`;
