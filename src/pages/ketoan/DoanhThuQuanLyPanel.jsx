@@ -379,18 +379,19 @@ export default function DoanhThuQuanLyPanel({
 
             // Cột 4: Thuế (2%) = Cột 3 × 2%
             const thue2 = Math.round((doanhThu * tyLeThue) / 100);
-            // Cột 5: Doanh thu tính thu nhập = Cột 3 - Cột 4
+            // Cột 5: Doanh thu tính thu nhập (quy đổi 100%) = Cột 3 - Cột 4
             const tienSauThue = Math.max(0, doanhThu - thue2);
-            // Cột 6: QLBT (35%) = Cột 5 × 35%
-            const qlbt35 = Math.round((tienSauThue * tyLeQlbt) / 100);
-            // Cột 7: DVPVBT (65%) = Cột 5 - Cột 6
-            const dvpvbt65 = tienSauThue - qlbt35;
 
             const bpTrucTiep = m.chi_bp_truc_tiep || 0;
             const chiGvcn = m.chi_gvcn || 0;
             const congChi = bpTrucTiep + chiGvcn + chiKhac;
             const hasActivity = soHsThucThu > 0 || doanhThu > 0 || congChi > 0;
-            const conLai = hasActivity ? dvpvbt65 - congChi : 0;
+            // Cột 6: QLBT = Quy đổi 100% - DVPVBT (65%) đã chi (còn lại mới chi cho Quản lý)
+            const qlbt35 = hasActivity ? Math.max(0, tienSauThue - congChi) : 0;
+            // Cột 7: Định mức DVPVBT (65%) = Cột 5 × 65%
+            const dvpvbtRate = Math.round((100 - tyLeQlbt) * 100) / 100;
+            const dvpvbt65 = Math.round((tienSauThue * dvpvbtRate) / 100);
+            const conLai = hasActivity ? tienSauThue - qlbt35 - congChi : 0;
 
             return {
                 ...m,
@@ -443,7 +444,7 @@ export default function DoanhThuQuanLyPanel({
         return { rows, totals, cfg };
     }, [overview, monthDrafts, tonDauDraft]);
 
-    // ─── Tính toán Live trên Bảng 2 (BQL 35% từ Doanh thu tính thu nhập) ─────
+    // ─── Tính toán Live trên Bảng 2 (Quỹ BQL = Doanh số tính thu nhập 100% − Đã chi DVPVBT 65%) ─────
     const liveBql = useMemo(() => {
         const donGia = Number(overview?.config?.don_gia_ban_tru || 250000);
         const draftHs = monthDrafts[selectedYm]?.so_hs_thuc_thu;
@@ -455,7 +456,15 @@ export default function DoanhThuQuanLyPanel({
         const thue2 = Math.round((doanhThu * tyLeThue) / 100);
         const tienSauThue = Math.max(0, doanhThu - thue2);
         const tyLe = Number(bqlData?.ty_le_qlbt || overview?.config?.ty_le_qlbt || 35);
-        const quyQlbt = Math.round((tienSauThue * tyLe) / 100);
+        const ovRow = liveOverview?.rows?.find((r) => r.key === selectedYm) || null;
+        const chiBpTrucTiep = Number(ovRow ? ovRow.chi_bp_truc_tiep : bqlData?.chi_bp_truc_tiep) || 0;
+        const chiGvcn = Number(ovRow ? ovRow.chi_gvcn : bqlData?.chi_gvcn) || 0;
+        const chiKhac = Number(ovRow ? ovRow.chi_khac : bqlData?.chi_khac) || 0;
+        const daChiDvbt = Math.max(
+            0,
+            Math.round(Number(ovRow ? ovRow.cong_chi : bqlData?.da_chi_dvbt) || 0)
+        );
+        const quyQlbt = Math.max(0, tienSauThue - daChiDvbt);
 
         const rawTongHeSo = bqlMembers.reduce((sum, m) => {
             if (m.kich_hoat === false) return sum;
@@ -494,13 +503,17 @@ export default function DoanhThuQuanLyPanel({
             thue_2: thue2,
             tien_sau_thue: tienSauThue,
             ty_le_qlbt: tyLe,
+            chi_bp_truc_tiep: chiBpTrucTiep,
+            chi_gvcn: chiGvcn,
+            chi_khac: chiKhac,
+            da_chi_dvbt: daChiDvbt,
             quy_qlbt: quyQlbt,
             tong_he_so: tongHeSo,
             don_gia_he_so: donGiaHeSo,
             tong_tien_chi: finalSum,
             members: finalMembers,
         };
-    }, [bqlData, bqlMembers, monthDrafts, selectedYm, overview]);
+    }, [bqlData, bqlMembers, monthDrafts, selectedYm, overview, liveOverview]);
 
     // ─── Tính toán Live trên Bảng 3 (Chi GVCN) ───────────────────────────────
     const liveGvcn = useMemo(() => {
@@ -948,6 +961,7 @@ export default function DoanhThuQuanLyPanel({
                     doanh_thu: liveBql.doanh_thu,
                     ty_le_thue: liveBql.ty_le_thue,
                     ty_le_qlbt: liveBql.ty_le_qlbt,
+                    da_chi_dvbt: liveBql.da_chi_dvbt,
                     members: activeMembers,
                 },
                 { responseType: 'blob' }
@@ -1014,8 +1028,8 @@ export default function DoanhThuQuanLyPanel({
                 <div class="bql-doc-title">CHI HỖ TRỢ BAN QUẢN LÝ PHỤC VỤ BÁN TRÚ - THÁNG ${mStr}/${nam}</div>
             </div>
             <div class="bql-meta-lines">
-                <div>• Doanh thu thực thu tháng ${mStr}/${nam}: <strong>${(liveBql.doanh_thu || 0).toLocaleString('vi-VN')} đ</strong> — Trừ thuế ${liveBql.ty_le_thue}% (<strong>${(liveBql.thue_2 || 0).toLocaleString('vi-VN')} đ</strong>) → Doanh số tính thu nhập (100%): <strong>${(liveBql.tien_sau_thue || 0).toLocaleString('vi-VN')} đ</strong></div>
-                <div>• Trích chi ${liveBql.ty_le_qlbt}% cho công tác quản lý điều hành: <strong>${(liveBql.quy_qlbt || 0).toLocaleString('vi-VN')} đ</strong> — Tổng hệ số: <strong>${liveBql.tong_he_so}</strong> — Đơn giá bình quân: <strong>${Math.round(liveBql.don_gia_he_so || 0).toLocaleString('vi-VN')} đ</strong></div>
+                <div>• Doanh thu thực thu tháng ${mStr}/${nam}: <strong>${(liveBql.doanh_thu || 0).toLocaleString('vi-VN')} đ</strong> — Trừ thuế ${liveBql.ty_le_thue}% (<strong>${(liveBql.thue_2 || 0).toLocaleString('vi-VN')} đ</strong>) → Doanh số tính thu nhập (quy đổi 100%): <strong>${(liveBql.tien_sau_thue || 0).toLocaleString('vi-VN')} đ</strong></div>
+                <div>• Đã chi DVPVBT (${Math.round((100 - (liveBql.ty_le_qlbt || 35)) * 100) / 100}%): <strong>${(liveBql.da_chi_dvbt || 0).toLocaleString('vi-VN')} đ</strong> → Quỹ chi Ban Quản lý (Còn lại): <strong>${(liveBql.quy_qlbt || 0).toLocaleString('vi-VN')} đ</strong> — Tổng hệ số: <strong>${liveBql.tong_he_so}</strong> — Đơn giá bình quân: <strong>${Math.round(liveBql.don_gia_he_so || 0).toLocaleString('vi-VN')} đ</strong></div>
             </div>
             <table class="dt bql-print-tbl" style="table-layout:fixed;">
                 <thead>
@@ -1364,9 +1378,12 @@ export default function DoanhThuQuanLyPanel({
                             </div>
                         </div>
                         <div style={{ background: '#f5f3ff', border: '1px solid #ddd6fe', borderRadius: 10, padding: '10px 14px' }}>
-                            <div style={{ fontSize: '0.74rem', color: '#6d28d9', fontWeight: 600 }}>QLBT ({cfg.ty_le_qlbt || 35}%)</div>
+                            <div style={{ fontSize: '0.74rem', color: '#6d28d9', fontWeight: 600 }}>QUỸ CHI QLBT (CÒN LẠI)</div>
                             <div style={{ fontSize: '1.12rem', fontWeight: 800, color: '#4c1d95', marginTop: 2 }}>
                                 {(totals.qlbt_35 || 0).toLocaleString('vi-VN')} đ
+                            </div>
+                            <div style={{ fontSize: '0.72rem', color: '#7c3aed', marginTop: 2 }}>
+                                = Quy đổi 100% − Cộng chi DVBT
                             </div>
                         </div>
                         <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: 10, padding: '10px 14px' }}>
@@ -1392,7 +1409,7 @@ export default function DoanhThuQuanLyPanel({
 
                 <div className="thct-table-card" style={{ minHeight: '300px' }}>
                     <div className="thct-table-scroll">
-                        <table className="thct-table" style={{ width: '100%', minWidth: '1460px' }}>
+                        <table className="thct-table dt-two-row-thead" style={{ width: '100%', minWidth: '1460px' }}>
                             <thead>
                                 <tr>
                                     <th rowSpan={2} style={{ width: 72, minWidth: 72, textAlign: 'center', verticalAlign: 'middle', background: '#e2efda', color: '#1e293b' }}>
@@ -1413,7 +1430,7 @@ export default function DoanhThuQuanLyPanel({
                                     <th rowSpan={2} style={{ width: 142, minWidth: 142, textAlign: 'center', verticalAlign: 'middle', background: '#e2efda', color: '#1e293b' }} title="Công thức tự động: = DK DOANH THU - THUẾ 2%">
                                         Doanh số tính thu nhập (quy đổi 100%)
                                     </th>
-                                    <th rowSpan={2} style={{ width: 112, minWidth: 112, textAlign: 'center', verticalAlign: 'middle', background: '#fef08a', color: '#1e293b' }} title="Công thức tự động: = Doanh số tính thu nhập × 35%">
+                                    <th rowSpan={2} style={{ width: 112, minWidth: 112, textAlign: 'center', verticalAlign: 'middle', background: '#fef08a', color: '#1e293b' }} title="Công thức tự động: = Doanh số tính thu nhập (quy đổi 100%) − Cộng chi DVPVBT (65%)">
                                         QLBT ({cfg.ty_le_qlbt || 35}%)
                                     </th>
                                     <th rowSpan={2} style={{ width: 114, minWidth: 114, textAlign: 'center', verticalAlign: 'middle', background: '#fef08a', color: '#1e293b' }} title="Công thức tự động: = Doanh số tính thu nhập × 65%">
@@ -1425,7 +1442,7 @@ export default function DoanhThuQuanLyPanel({
                                     <th rowSpan={2} style={{ width: 114, minWidth: 114, textAlign: 'center', verticalAlign: 'middle', background: '#dbeafe', color: '#1e3a8a' }} title="Công thức tự động: = Chi BP trực tiếp + Chi GVCN + CHI KHÁC">
                                         Cộng chi
                                     </th>
-                                    <th rowSpan={2} style={{ width: 140, minWidth: 140, textAlign: 'center', verticalAlign: 'middle', background: '#e2efda', color: '#1e293b' }} title="Công thức tự động: = DVPVBT (65%) - Cộng chi">
+                                    <th rowSpan={2} style={{ width: 140, minWidth: 140, textAlign: 'center', verticalAlign: 'middle', background: '#e2efda', color: '#1e293b' }} title="Công thức tự động: = Quy đổi 100% − QLBT − Cộng chi">
                                         CÒN LẠI
                                     </th>
                                 </tr>
@@ -1645,11 +1662,11 @@ export default function DoanhThuQuanLyPanel({
                                                 {isLockedMonth ? '' : (r.tien_sau_thue ? formatTien(r.tien_sau_thue) : '0')}
                                             </td>
 
-                                            {/* Cột 6: QLBT (35%) = Cột 5 × 35% */}
+                                            {/* Cột 6: QLBT = Quy đổi 100% - Cộng chi DVPVBT */}
                                             <td
                                                 className="money-cell"
                                                 style={{ background: '#f8fafc', cursor: 'default', userSelect: 'none', color: '#6d28d9', fontWeight: 700 }}
-                                                title="Công thức tự động (không sửa tay): = Doanh thu tính thu nhập × 35%"
+                                                title="Công thức tự động (không sửa tay): = Doanh số tính thu nhập (quy đổi 100%) − Cộng chi DVPVBT (65%)"
                                             >
                                                 {isLockedMonth ? '' : (r.qlbt_35 ? formatTien(r.qlbt_35) : '0')}
                                             </td>
@@ -1758,7 +1775,7 @@ export default function DoanhThuQuanLyPanel({
                                                     color: r.con_lai < 0 ? '#dc2626' : '#15803d',
                                                     background: r.con_lai < 0 ? '#fef2f2' : r.con_lai > 0 ? '#f0fdf4' : '#f8fafc',
                                                 }}
-                                                title="Công thức tự động (không sửa tay): = DVPVBT (65%) - Cộng chi"
+                                                title="Công thức tự động (không sửa tay): = Quy đổi 100% − QLBT − Cộng chi"
                                             >
                                                 {isLockedMonth ? '' : formatSignedMoney(r.con_lai)}
                                             </td>
@@ -1945,17 +1962,27 @@ export default function DoanhThuQuanLyPanel({
                                     {(liveBql.doanh_thu || 0).toLocaleString('vi-VN')} đ
                                 </div>
                             </div>
-                            <div title={`Doanh thu tính thu nhập = Thực thu - Thuế ${liveBql.ty_le_thue}% (${(liveBql.thue_2 || 0).toLocaleString('vi-VN')} đ)`}>
+                            <div title={`Doanh số tính thu nhập (quy đổi 100%) = Thực thu - Thuế ${liveBql.ty_le_thue}% (${(liveBql.thue_2 || 0).toLocaleString('vi-VN')} đ)`}>
                                 <div style={{ fontSize: '0.72rem', color: '#334155', fontWeight: 600 }}>
-                                    DT TÍNH TN (-{liveBql.ty_le_thue}%)
+                                    QUY ĐỔI 100% (-{liveBql.ty_le_thue}%)
                                 </div>
                                 <div style={{ fontSize: '1.02rem', fontWeight: 800, color: '#0f172a' }}>
                                     {(liveBql.tien_sau_thue || 0).toLocaleString('vi-VN')} đ
                                 </div>
                             </div>
-                            <div title={`Quỹ quản lý điều hành (${liveBql.ty_le_qlbt}% × Doanh thu tính thu nhập)`}>
+                            <div
+                                title={`DVPVBT (${Math.round((100 - (liveBql.ty_le_qlbt || 35)) * 100) / 100}%) đã chi = Chi BP trực tiếp (${(liveBql.chi_bp_truc_tiep || 0).toLocaleString('vi-VN')} đ) + Chi GVCN (${(liveBql.chi_gvcn || 0).toLocaleString('vi-VN')} đ) + Chi khác (${(liveBql.chi_khac || 0).toLocaleString('vi-VN')} đ)`}
+                            >
+                                <div style={{ fontSize: '0.72rem', color: '#b45309', fontWeight: 600 }}>
+                                    ĐÃ CHI DVBT ({Math.round((100 - (liveBql.ty_le_qlbt || 35)) * 100) / 100}%)
+                                </div>
+                                <div style={{ fontSize: '1.02rem', fontWeight: 800, color: '#b45309' }}>
+                                    {(liveBql.da_chi_dvbt || 0).toLocaleString('vi-VN')} đ
+                                </div>
+                            </div>
+                            <div title={`Quỹ chi Ban Quản lý = Quy đổi 100% (${(liveBql.tien_sau_thue || 0).toLocaleString('vi-VN')} đ) − Đã chi DVBT (${(liveBql.da_chi_dvbt || 0).toLocaleString('vi-VN')} đ)`}>
                                 <div style={{ fontSize: '0.72rem', color: '#6d28d9', fontWeight: 600 }}>
-                                    QUỸ QLĐH ({liveBql.ty_le_qlbt}%)
+                                    QUỸ CHI BQL (CÒN LẠI)
                                 </div>
                                 <div style={{ fontSize: '1.04rem', fontWeight: 900, color: '#5b21b6' }}>
                                     {(liveBql.quy_qlbt || 0).toLocaleString('vi-VN')} đ
@@ -1966,7 +1993,7 @@ export default function DoanhThuQuanLyPanel({
                                 <div style={{ fontSize: '1.02rem', fontWeight: 800, color: '#0f172a' }}>{liveBql.tong_he_so}</div>
                             </div>
                             <div
-                                title={`Đơn giá bình quân = Quỹ QLĐH (${liveBql.ty_le_qlbt}%) / ${liveBql.tong_he_so || 16.5} — nhân với Hệ số từng người`}
+                                title={`Đơn giá bình quân = Quỹ chi BQL / ${liveBql.tong_he_so || 16.5} — nhân với Hệ số từng người`}
                                 style={{ background: '#ede9fe', border: '1px solid #c4b5fd', borderRadius: 8, padding: '3px 10px' }}
                             >
                                 <div style={{ fontSize: '0.7rem', color: '#5b21b6', fontWeight: 700 }}>
@@ -2000,7 +2027,7 @@ export default function DoanhThuQuanLyPanel({
                                     <th style={{ width: 95, minWidth: 95, textAlign: 'center' }}>Hệ số ✎</th>
                                     <th
                                         style={{ width: 155, minWidth: 155, textAlign: 'right' }}
-                                        title="Công thức tự động (không sửa tay): = Quỹ 35% × Hệ số / Tổng hệ số"
+                                        title="Công thức tự động (không sửa tay): = Quỹ chi BQL (Quy đổi 100% − Đã chi DVBT) × Hệ số / Tổng hệ số"
                                     >
                                         <div>Số tiền lãnh (VNĐ)</div>
                                         <div style={{ fontSize: '0.68rem', fontWeight: 500, color: '#64748b' }}>Công thức tự động</div>

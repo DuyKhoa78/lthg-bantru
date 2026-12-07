@@ -455,6 +455,16 @@
   box-sizing: border-box;
 }
 
+/* Bảng có thead 2 dòng (Doanh thu & Cân đối): ghim nguyên thead để dòng 2 không đè lên dòng 1 */
+.thct-table.dt-two-row-thead thead {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+}
+.thct-table.dt-two-row-thead thead th {
+  position: static;
+}
+
 .thct-col-title {
   font-size: 9pt;
   font-weight: bold;
