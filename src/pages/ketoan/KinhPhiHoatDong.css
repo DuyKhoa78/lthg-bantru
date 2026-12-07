@@ -972,6 +972,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+.kphd-grid-input.right.money-wide {
+  min-width: 112px;
+  max-width: 138px;
+}
+
 .kphd-grid-input.date {
   min-width: 126px;
   font-size: 0.76rem;

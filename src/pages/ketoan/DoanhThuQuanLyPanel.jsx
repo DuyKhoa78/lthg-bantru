@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import * as XLSX from 'xlsx';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import api from '../../services/api';
@@ -661,127 +660,33 @@ export default function DoanhThuQuanLyPanel({
     // ═══════════════════════════════════════════════════════════════════════════
     // XUẤT FILE EXCEL & PDF / IN ẤN CHUẨN MẪU TRƯỜNG
     // ═══════════════════════════════════════════════════════════════════════════
-    const buildDoanhThuSheetRows = () => {
-        if (!liveOverview) return [];
-        const { rows, totals, cfg } = liveOverview;
-        const donGia = cfg.don_gia_ban_tru || 250000;
-        const qlRate = (cfg.ty_le_qlbt || 35) / 100;
-        const taxRate = (cfg.ty_le_thue ?? 2) / 100;
-        const firstDataRow = 7; // 1-based Excel row index of first month (rows 4-5 are 2-row merged header, row 6 is TỒN ĐẦU)
-        const lastDataRow = firstDataRow + rows.length - 1;
-        const sumRowIdx = lastDataRow + 1;
-
-        return [
-            [`BẢNG TỔNG HỢP DOANH THU VÀ CÂN ĐỐI CHI PHỤC VỤ BÁN TRÚ - NĂM HỌC ${namHoc}`],
-            [`Mức thu bán trú: ${donGia.toLocaleString('vi-VN')} đ/HS/tháng`],
-            [],
-            [
-                'Tháng',
-                'SL HS tham gia bán trú',
-                'Dự Kiến HS',
-                'DK DOANH THU',
-                `THUẾ ${cfg.ty_le_thue ?? 2}%`,
-                'Doanh số tính thu nhập (quy đổi 100%)',
-                `QLBT (${cfg.ty_le_qlbt || 35}%)`,
-                `DVPVBT (${100 - (cfg.ty_le_qlbt || 35)}%)`,
-                `DVPVBT (${100 - (cfg.ty_le_qlbt || 35)}%)`,
-                '',
-                '',
-                'Cộng chi',
-                'CÒN LẠI',
-                'Ghi chú',
-            ],
-            [
-                '',
-                '',
-                '',
-                '',
-                '',
-                '',
-                '',
-                '',
-                'Chi BP trực tiếp',
-                'Chi GVCN',
-                'CHI KHÁC (TVBT, VSBT)',
-                '',
-                '',
-                '',
-            ],
-            ['TỒN ĐẦU', '', '', '', '', '', '', '', '', '', '', '', totals.ton_dau, ''],
-            ...rows.map((r, i) => {
-                const rn = firstDataRow + i;
-                return [
-                    r.short_label,
-                    r.so_hs_cuoi_thang || 0,
-                    r.so_hs_thuc_thu || 0,
-                    { t: 'n', f: `C${rn}*${donGia}`, v: r.tien_thu_thuc_te || 0 },
-                    { t: 'n', f: `ROUND(D${rn}*${taxRate},0)`, v: r.thue_2 || 0 },
-                    { t: 'n', f: `D${rn}-E${rn}`, v: r.tien_sau_thue || 0 },
-                    { t: 'n', f: `ROUND(F${rn}*${qlRate},0)`, v: r.qlbt_35 || 0 },
-                    { t: 'n', f: `F${rn}-G${rn}`, v: r.dvpvbt_65 || 0 },
-                    r.chi_bp_truc_tiep || 0,
-                    r.chi_gvcn || 0,
-                    r.chi_khac || 0,
-                    { t: 'n', f: `I${rn}+J${rn}+K${rn}`, v: r.cong_chi || 0 },
-                    { t: 'n', f: `IF(OR(C${rn}>0,L${rn}>0),H${rn}-L${rn},0)`, v: r.con_lai || 0 },
-                    r.ghi_chu || '',
-                ];
-            }),
-            [
-                'PHÁT SINH TRONG KỲ',
-                '',
-                { t: 'n', f: `SUM(C${firstDataRow}:C${lastDataRow})`, v: totals.tong_so_hs_thuc_thu },
-                { t: 'n', f: `SUM(D${firstDataRow}:D${lastDataRow})`, v: totals.tien_thu_thuc_te },
-                { t: 'n', f: `SUM(E${firstDataRow}:E${lastDataRow})`, v: totals.thue_2 },
-                { t: 'n', f: `SUM(F${firstDataRow}:F${lastDataRow})`, v: totals.tien_sau_thue },
-                { t: 'n', f: `SUM(G${firstDataRow}:G${lastDataRow})`, v: totals.qlbt_35 },
-                { t: 'n', f: `SUM(H${firstDataRow}:H${lastDataRow})`, v: totals.dvpvbt_65 },
-                { t: 'n', f: `SUM(I${firstDataRow}:I${lastDataRow})`, v: totals.chi_bp_truc_tiep },
-                { t: 'n', f: `SUM(J${firstDataRow}:J${lastDataRow})`, v: totals.chi_gvcn },
-                { t: 'n', f: `SUM(K${firstDataRow}:K${lastDataRow})`, v: totals.chi_khac },
-                { t: 'n', f: `SUM(L${firstDataRow}:L${lastDataRow})`, v: totals.cong_chi },
-                { t: 'n', f: `SUM(M${firstDataRow}:M${lastDataRow})`, v: totals.con_lai_phat_sinh },
-                '',
-            ],
-            [
-                'SỐ DƯ LŨY KẾ CUỐI KỲ',
-                '',
-                '',
-                '',
-                '',
-                '',
-                '',
-                '',
-                '',
-                '',
-                '',
-                '',
-                { t: 'n', f: `M6+M${sumRowIdx}`, v: totals.so_du_luy_ke },
-                '',
-            ],
-        ];
-    };
-
-    const handleExportDoanhThuExcel = () => {
+    const handleExportDoanhThuExcel = async () => {
         if (!liveOverview) return;
-        const wb = XLSX.utils.book_new();
-        const ws = XLSX.utils.aoa_to_sheet(buildDoanhThuSheetRows());
-        ws['!merges'] = [
-            { s: { r: 3, c: 0 }, e: { r: 4, c: 0 } },
-            { s: { r: 3, c: 1 }, e: { r: 4, c: 1 } },
-            { s: { r: 3, c: 2 }, e: { r: 4, c: 2 } },
-            { s: { r: 3, c: 3 }, e: { r: 4, c: 3 } },
-            { s: { r: 3, c: 4 }, e: { r: 4, c: 4 } },
-            { s: { r: 3, c: 5 }, e: { r: 4, c: 5 } },
-            { s: { r: 3, c: 6 }, e: { r: 4, c: 6 } },
-            { s: { r: 3, c: 7 }, e: { r: 4, c: 7 } },
-            { s: { r: 3, c: 8 }, e: { r: 3, c: 10 } },
-            { s: { r: 3, c: 11 }, e: { r: 4, c: 11 } },
-            { s: { r: 3, c: 12 }, e: { r: 4, c: 12 } },
-            { s: { r: 3, c: 13 }, e: { r: 4, c: 13 } },
-        ];
-        XLSX.utils.book_append_sheet(wb, ws, 'Doanh_Thu_Can_Doi');
-        XLSX.writeFile(wb, `Bang_Tong_Hop_Doanh_Thu_Va_Can_Doi_Chi_Phuc_Vu_Ban_Tru_NH_${namHoc}.xlsx`);
+        try {
+            const res = await api.post(
+                '/api/ketoan/doanh-thu/tong-hop/xuat-excel',
+                {
+                    nam_hoc: namHoc,
+                    cfg: liveOverview.cfg,
+                    rows: liveOverview.rows,
+                    totals: liveOverview.totals,
+                },
+                { responseType: 'blob' }
+            );
+            const url = window.URL.createObjectURL(new Blob([res.data]));
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute(
+                'download',
+                `Bang_Tong_Hop_Doanh_Thu_Va_Can_Doi_Chi_Phuc_Vu_Ban_Tru_NH_${namHoc}.xlsx`
+            );
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.URL.revokeObjectURL(url);
+        } catch (err) {
+            notifyError(err.response?.data?.error || err.message || 'Không thể xuất file Excel', 'Lỗi xuất Excel');
+        }
     };
 
     const SCOPED_REPORT_STYLE = `
@@ -1018,71 +923,40 @@ export default function DoanhThuQuanLyPanel({
         );
     };
 
-    const handleExportBqlExcel = () => {
+    const handleExportBqlExcel = async () => {
         if (bqlData && bqlData.can_export === false) {
             return notifyError(bqlData.export_block_reason, 'Chưa đủ điều kiện xuất báo cáo');
         }
         const { nam, thang } = parsedSelectedYm;
         const mStr = String(thang).padStart(2, '0');
         const activeMembers = liveBql.members.filter((m) => m.kich_hoat !== false);
-        const firstRow = 10;
-        const lastRow = firstRow + activeMembers.length - 1;
-        const sumRow = lastRow + 1;
-        const rows = [
-            [`CHI HỖ TRỢ BAN QUẢN LÝ PHỤC VỤ BÁN TRÚ - THÁNG ${mStr}/${nam}`],
-            [`Doanh thu thực thu tháng ${mStr}/${nam}:`, liveBql.doanh_thu],
-            [
-                `Trừ thuế (${liveBql.ty_le_thue}%):`,
-                { t: 'n', f: `ROUND(B2*${liveBql.ty_le_thue / 100},0)`, v: liveBql.thue_2 },
-            ],
-            [
-                `Doanh số tính thu nhập (100%):`,
-                { t: 'n', f: `B2-B3`, v: liveBql.tien_sau_thue },
-            ],
-            [
-                `Trích chi ${liveBql.ty_le_qlbt}% cho công tác quản lý điều hành:`,
-                { t: 'n', f: `ROUND(B4*${liveBql.ty_le_qlbt / 100},0)`, v: liveBql.quy_qlbt },
-            ],
-            [
-                `Tổng hệ số:`,
-                activeMembers.length > 0 ? { t: 'n', f: `SUM(D${firstRow}:D${lastRow})`, v: liveBql.tong_he_so } : 0,
-            ],
-            [
-                `Đơn giá bình quân:`,
-                { t: 'n', f: `IF(B6>0,ROUND(B5/B6,0),0)`, v: Math.round(liveBql.don_gia_he_so || 0) },
-            ],
-            [],
-            ['STT', 'HỌ VÀ TÊN', 'NHIỆM VỤ', 'HỆ SỐ', 'SỐ TIỀN (VNĐ)', 'SỐ TÀI KHOẢN', 'GHI CHÚ'],
-            ...activeMembers.map((m, idx) => {
-                const rn = firstRow + idx;
-                const formula =
-                    idx === 0 && activeMembers.length > 1
-                        ? `IF($B$5>0,$B$5-SUM(E${firstRow + 1}:E${lastRow}),0)`
-                        : `IF($B$6>0,ROUND($B$5*D${rn}/$B$6,0),0)`;
-                return [
-                    idx + 1,
-                    m.ho_ten,
-                    m.nhiem_vu,
-                    Number(m.he_so) || 0,
-                    { t: 'n', f: formula, v: m.so_tien || 0 },
-                    m.so_tai_khoan || '',
-                    m.ghi_chu || '',
-                ];
-            }),
-            [
-                '',
-                'Cộng',
-                '',
-                activeMembers.length > 0 ? { t: 'n', f: `SUM(D${firstRow}:D${lastRow})`, v: liveBql.tong_he_so } : 0,
-                activeMembers.length > 0 ? { t: 'n', f: `SUM(E${firstRow}:E${lastRow})`, v: liveBql.tong_tien_chi } : 0,
-                '',
-                '',
-            ],
-            ['', 'Số tiền bằng chữ:', docSoThanhChu(liveBql.tong_tien_chi), '', { t: 'n', f: `E${sumRow}`, v: liveBql.tong_tien_chi }],
-        ];
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), `BQL_35_T${mStr}-${nam}`);
-        XLSX.writeFile(wb, `Chi_Ho_Tro_Ban_Quan_Ly_Phuc_Vu_Ban_Tru_35_Thang_${mStr}-${nam}.xlsx`);
+        try {
+            const res = await api.post(
+                '/api/ketoan/doanh-thu/bql/xuat-excel',
+                {
+                    nam,
+                    thang,
+                    doanh_thu: liveBql.doanh_thu,
+                    ty_le_thue: liveBql.ty_le_thue,
+                    ty_le_qlbt: liveBql.ty_le_qlbt,
+                    members: activeMembers,
+                },
+                { responseType: 'blob' }
+            );
+            const url = window.URL.createObjectURL(new Blob([res.data]));
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute(
+                'download',
+                `Chi_Ho_Tro_Ban_Quan_Ly_Phuc_Vu_Ban_Tru_35_Thang_${mStr}-${nam}.xlsx`
+            );
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.URL.revokeObjectURL(url);
+        } catch (err) {
+            notifyError(err.response?.data?.error || err.message || 'Không thể xuất file Excel', 'Lỗi xuất Excel');
+        }
     };
 
     const buildBqlPagesHtml = () => {
@@ -1192,58 +1066,37 @@ export default function DoanhThuQuanLyPanel({
         );
     };
 
-    const handleExportGvcnExcel = () => {
+    const handleExportGvcnExcel = async () => {
         if (gvcnData && gvcnData.can_export === false) {
             return notifyError(gvcnData.export_block_reason, 'Chưa đủ điều kiện xuất báo cáo');
         }
         const { nam, thang } = parsedSelectedYm;
         const mStr = String(thang).padStart(2, '0');
-        const firstGvRow = 4;
-        const lastGvRow = firstGvRow + liveGvcn.rows.length - 1;
-        const rows = [
-            [`BẢNG CHI GVCN CÔNG TÁC QUẢN LÝ HỌC SINH BÁN TRÚ THÁNG ${mStr}/${nam}`],
-            [],
-            [
-                'STT',
-                'HỌ VÀ TÊN',
-                'GVCN',
-                'SL HS THAM GIA BÁN TRÚ',
-                'GVCN (PHỤ CẤP)',
-                `CHI THEO SL HS BÁN TRÚ (${liveGvcn.donGiaHs.toLocaleString('vi-VN')}Đ/HS/THÁNG)`,
-                'SỐ TÀI KHOẢN NGƯỜI THỤ HƯỞNG',
-                'SỐ TIỀN LÃNH',
-                'GHI CHÚ',
-            ],
-            ...liveGvcn.rows.map((r, idx) => {
-                const rn = firstGvRow + idx;
-                return [
-                    r.stt,
-                    r.ho_ten,
-                    r.lop,
-                    r.so_hs,
-                    r.tien_gvcn,
-                    { t: 'n', f: `D${rn}*${liveGvcn.donGiaHs}`, v: r.tien_theo_hs },
-                    r.so_tai_khoan || '',
-                    { t: 'n', f: `E${rn}+F${rn}`, v: r.so_tien_lanh },
-                    r.ghi_chu || '',
-                ];
-            }),
-            [
-                '',
-                'TỔNG CỘNG',
-                '',
-                { t: 'n', f: `SUM(D${firstGvRow}:D${lastGvRow})`, v: liveGvcn.tongHs },
-                { t: 'n', f: `SUM(E${firstGvRow}:E${lastGvRow})`, v: liveGvcn.tongGvcn },
-                { t: 'n', f: `SUM(F${firstGvRow}:F${lastGvRow})`, v: liveGvcn.tongTheoHs },
-                '',
-                { t: 'n', f: `SUM(H${firstGvRow}:H${lastGvRow})`, v: liveGvcn.tongLanh },
-                '',
-            ],
-            ['', 'Số tiền bằng chữ:', docSoThanhChu(liveGvcn.tongLanh)],
-        ];
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), `Chi_GVCN_T${mStr}-${nam}`);
-        XLSX.writeFile(wb, `Bang_Chi_GVCN_Cong_Tac_Quan_Ly_Hoc_Sinh_Ban_Tru_Thang_${mStr}-${nam}.xlsx`);
+        try {
+            const res = await api.post(
+                '/api/ketoan/doanh-thu/gvcn/xuat-excel',
+                {
+                    nam,
+                    thang,
+                    don_gia_hs: liveGvcn.donGiaHs,
+                    rows: liveGvcn.rows,
+                },
+                { responseType: 'blob' }
+            );
+            const url = window.URL.createObjectURL(new Blob([res.data]));
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute(
+                'download',
+                `Bang_Chi_GVCN_Cong_Tac_Quan_Ly_Hoc_Sinh_Ban_Tru_Thang_${mStr}-${nam}.xlsx`
+            );
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.URL.revokeObjectURL(url);
+        } catch (err) {
+            notifyError(err.response?.data?.error || err.message || 'Không thể xuất file Excel', 'Lỗi xuất Excel');
+        }
     };
 
     const buildGvcnPagesHtml = () => {

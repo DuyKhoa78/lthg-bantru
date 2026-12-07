@@ -79,7 +79,9 @@ function ClearOnFocusMoneyInput({
   placeholder = '0',
   disabled = false,
   className = '',
+  title = '',
   onValueChange,
+  onCommit,
 }) {
   const [focused, setFocused] = useState(false);
   const [rawText, setRawText] = useState('');
@@ -95,6 +97,7 @@ function ClearOnFocusMoneyInput({
       type="text"
       inputMode={allowNegative ? 'text' : 'numeric'}
       disabled={disabled}
+      title={title || undefined}
       className={`kphd-num-input ${className}`.trim()}
       placeholder={
         focused
@@ -153,6 +156,7 @@ function ClearOnFocusMoneyInput({
               ? parseCurrencyInput(rawText)
               : Math.max(0, parseCurrencyInput(rawText));
         if (onValueChange) onValueChange(finalNum);
+        if (onCommit && finalNum !== prevValue) onCommit(finalNum);
       }}
     />
   );
@@ -2532,7 +2536,7 @@ export default function KinhPhiHoatDong() {
                   <th rowSpan="2" className="center th-input-sky">
                     SLHS
                   </th>
-                  <th rowSpan="2" className="center th-sage">
+                  <th rowSpan="2" className="center th-input-sky">
                     SỐ TIỀN
                   </th>
                   <th className="center th-sage">TỶ LỆ</th>
@@ -2612,10 +2616,25 @@ export default function KinhPhiHoatDong() {
                         )}
                       </td>
                       <td
-                        className="number strong blue-num formula-locked"
-                        title="Công thức: = SLHS × Đơn giá (không cho phép chỉnh sửa)"
+                        className={`number strong blue-num${isLocked ? ' formula-locked' : ' input-sky-td'}`}
+                        title={
+                          isLocked
+                            ? 'Đợt thu đã chốt sổ'
+                            : 'Nhập trực tiếp số tiền (nhập 0 để tự động tính lại theo SLHS × Đơn giá)'
+                        }
                       >
-                        {numFmt(th.doanh_thu)}
+                        {isLocked ? (
+                          <span className="kphd-locked-cell-val">{numFmt(th.doanh_thu)}</span>
+                        ) : (
+                          <ClearOnFocusMoneyInput
+                            className="kphd-grid-input right money-wide"
+                            title="Nhập trực tiếp số tiền (nhập 0 để tự động tính lại theo SLHS × Đơn giá)"
+                            value={th.doanh_thu}
+                            onCommit={(val) =>
+                              quickPatchPeriod(period.id, { doanh_thu_thu_cong: val })
+                            }
+                          />
+                        )}
                       </td>
                       <td
                         className="number formula-locked"
