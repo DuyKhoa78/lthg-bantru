@@ -528,10 +528,10 @@
   color: #64748b;
 }
 
-/* ─── 2 THẺ PHÂN HỆ BÓNG BÀN & TIẾNG ANH ─── */
+/* ─── 3 THẺ PHÂN HỆ BÓNG BÀN, TIẾNG ANH & AI ─── */
 .kphd-activity-split {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
   gap: 12px;
 }
 
@@ -563,6 +563,10 @@
 
 .kphd-activity-card.tieng_anh::before {
   background: linear-gradient(90deg, #3b82f6, #1d4ed8);
+}
+
+.kphd-activity-card.ai::before {
+  background: linear-gradient(90deg, #14b8a6, #0f766e);
 }
 
 .kphd-activity-head {
@@ -598,6 +602,12 @@
   background: #dbeafe;
   color: #1d4ed8;
   border: 1px solid #bfdbfe;
+}
+
+.activity-symbol.ai {
+  background: #ccfbf1;
+  color: #0f766e;
+  border: 1px solid #99f6e4;
 }
 
 .kphd-activity-title h3 {
@@ -1052,6 +1062,11 @@
   color: #1d4ed8;
 }
 
+.kphd-matrix-icon.ai {
+  background: #ccfbf1;
+  color: #0f766e;
+}
+
 .kphd-matrix-bar-title h2,
 .kphd-matrix-bar-title h3 {
   margin: 0;
@@ -1297,6 +1312,11 @@
 .kphd-activity-badge.tieng_anh {
   background: #dbeafe;
   color: #1d4ed8;
+}
+
+.kphd-activity-badge.ai {
+  background: #ccfbf1;
+  color: #0f766e;
 }
 
 .kphd-month-chip,

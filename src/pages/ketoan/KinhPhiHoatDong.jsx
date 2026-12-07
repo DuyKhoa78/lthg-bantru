@@ -33,13 +33,33 @@ const DEFAULT_ACTIVITY_CFG = Object.freeze({
     muc_gvcn_lop: 150000,
     tien_gvcn: 4350000,
   },
+  ai: {
+    don_gia: 100000,
+    ty_le_trich: 17,
+    ty_le_hoa_don: 83,
+    ty_le_thue_tndn: 2,
+    ty_le_csvc: 5,
+    tien_to_truong: 500000,
+    so_lop_gvcn: 29,
+    muc_gvcn_lop: 150000,
+    tien_gvcn: 4350000,
+  },
 });
+
+const ALL_ACTIVITIES = ['bong_ban', 'tieng_anh', 'ai'];
 
 const money = (value) => `${Math.round(Number(value) || 0).toLocaleString('vi-VN')} đ`;
 const numFmt = (value) => Math.round(Number(value) || 0).toLocaleString('vi-VN');
-const activityLabel = (value) => (value === 'bong_ban' ? 'Bóng bàn' : 'Tiếng Anh');
+const activityLabel = (value) =>
+  value === 'bong_ban' ? 'Bóng bàn' : value === 'ai' ? 'AI' : 'Tiếng Anh';
 const activityFullLabel = (value) =>
-  value === 'bong_ban' ? 'Câu lạc bộ Bóng bàn' : 'Tiếng Anh người nước ngoài';
+  value === 'bong_ban'
+    ? 'Câu lạc bộ Bóng bàn'
+    : value === 'ai'
+    ? 'Câu lạc bộ AI'
+    : 'Tiếng Anh người nước ngoài';
+const activityIcon = (value) =>
+  value === 'bong_ban' ? 'fa-table-tennis' : value === 'ai' ? 'fa-robot' : 'fa-language';
 const statusLabel = (value) => (value === 'da_chot' ? 'Đã chốt' : 'Đang nhập');
 const paymentTypeLabel = (value) =>
   value === 'bql' ? 'Ban quản lý' : value === 'to_truong' ? 'Tổ trưởng' : 'Hỗ trợ khác';
@@ -454,7 +474,7 @@ function buildMonthlySummaryModel(activity, allPeriods, config, settledPeriodIds
     });
   });
 
-  const defaultTrich = activity === 'bong_ban' ? 17 : 15;
+  const defaultTrich = activity === 'tieng_anh' ? 15 : 17;
   const trichPct = Number(config?.ty_le_trich ?? defaultTrich);
   const hoaDonPct = Number(config?.ty_le_hoa_don ?? Math.round((100 - trichPct) * 100) / 100);
   const thuePct = Number(config?.ty_le_thue_tndn ?? 2);
@@ -821,7 +841,7 @@ export default function KinhPhiHoatDong() {
 
   const handleSwitchTab = (tabId) => {
     setActiveTab(tabId);
-    if ((tabId === 'bong_ban' || tabId === 'tieng_anh') && filters.loai_hoat_dong) {
+    if (ALL_ACTIVITIES.includes(tabId) && filters.loai_hoat_dong) {
       setFilters((current) => ({ ...current, loai_hoat_dong: '' }));
     }
   };
@@ -901,6 +921,7 @@ export default function KinhPhiHoatDong() {
         to_truong_bm: {
           bong_ban: { ...(cached.to_truong_bm?.bong_ban || {}) },
           tieng_anh: { ...(cached.to_truong_bm?.tieng_anh || {}) },
+          ai: { ...(cached.to_truong_bm?.ai || {}) },
         },
         default_danh_sach_bql: cached.default_danh_sach_bql || cached.danh_sach_bql,
         default_to_truong_bm: cached.default_to_truong_bm || cached.to_truong_bm,
@@ -920,6 +941,7 @@ export default function KinhPhiHoatDong() {
           to_truong_bm: {
             bong_ban: { ...(data.to_truong_bm?.bong_ban || {}) },
             tieng_anh: { ...(data.to_truong_bm?.tieng_anh || {}) },
+            ai: { ...(data.to_truong_bm?.ai || {}) },
           },
           default_danh_sach_bql: data.default_danh_sach_bql || data.danh_sach_bql || [],
           default_to_truong_bm: data.default_to_truong_bm || data.to_truong_bm || {},
@@ -975,6 +997,7 @@ export default function KinhPhiHoatDong() {
         to_truong_bm: {
           bong_ban: { ...(cur.default_to_truong_bm?.bong_ban || {}) },
           tieng_anh: { ...(cur.default_to_truong_bm?.tieng_anh || {}) },
+          ai: { ...(cur.default_to_truong_bm?.ai || {}) },
         },
       };
     });
@@ -1365,9 +1388,18 @@ export default function KinhPhiHoatDong() {
     () => sortPeriodsBySchoolMonth(periods.filter((period) => period.loai_hoat_dong === 'tieng_anh')),
     [periods]
   );
+  const aiPeriods = useMemo(
+    () => sortPeriodsBySchoolMonth(periods.filter((period) => period.loai_hoat_dong === 'ai')),
+    [periods]
+  );
   const activityPeriods = useCallback(
-    (activity) => (activity === 'bong_ban' ? bongBanPeriods : tiengAnhPeriods),
-    [bongBanPeriods, tiengAnhPeriods]
+    (activity) =>
+      activity === 'bong_ban'
+        ? bongBanPeriods
+        : activity === 'ai'
+        ? aiPeriods
+        : tiengAnhPeriods,
+    [aiPeriods, bongBanPeriods, tiengAnhPeriods]
   );
 
   const totals = overview.totals || {};
@@ -1416,12 +1448,17 @@ export default function KinhPhiHoatDong() {
     const hasUnpaidTa = source.some(
       (p) => p.loai_hoat_dong === 'tieng_anh' && !usedPeriodIds.has(Number(p.id))
     );
+    const hasUnpaidAi = source.some(
+      (p) => p.loai_hoat_dong === 'ai' && !usedPeriodIds.has(Number(p.id))
+    );
     const defaultAct = filters.loai_hoat_dong
       ? filters.loai_hoat_dong
       : hasUnpaidBb
       ? 'bong_ban'
       : hasUnpaidTa
       ? 'tieng_anh'
+      : hasUnpaidAi
+      ? 'ai'
       : 'bong_ban';
     const picked = pickDefaultMonthAndIdsForActivity(defaultAct, filters.thang || '');
     setCreatePayModal({
@@ -1512,6 +1549,10 @@ export default function KinhPhiHoatDong() {
     () => tiengAnhPeriods.reduce((sum, p) => sum + (Number(p.tong_hop?.doanh_thu) || 0), 0),
     [tiengAnhPeriods]
   );
+  const aiRevenue = useMemo(
+    () => aiPeriods.reduce((sum, p) => sum + (Number(p.tong_hop?.doanh_thu) || 0), 0),
+    [aiPeriods]
+  );
   const scopedRevenue = useMemo(
     () => periods.reduce((sum, p) => sum + (Number(p.tong_hop?.doanh_thu) || 0), 0),
     [periods]
@@ -1578,6 +1619,13 @@ export default function KinhPhiHoatDong() {
       label: 'Tiếng Anh',
       count: tiengAnhPeriods.length,
       color: '#1d4ed8',
+    },
+    {
+      id: 'ai',
+      icon: 'fa-robot',
+      label: 'AI',
+      count: aiPeriods.length,
+      color: '#0f766e',
     },
     {
       id: 'chi_tra',
@@ -1777,7 +1825,7 @@ export default function KinhPhiHoatDong() {
         <div className="kphd-matrix-bar">
           <div className="kphd-matrix-bar-title">
             <span className={`kphd-matrix-icon ${activity}`}>
-              <i className={`fas ${activity === 'bong_ban' ? 'fa-table-tennis' : 'fa-language'}`} />
+              <i className={`fas ${activityIcon(activity)}`} />
             </span>
             <h3>Bảng tổng hợp 9 tháng — {activityLabel(activity)}</h3>
             <span className={`kphd-activity-badge ${activity}`}>
@@ -2331,12 +2379,15 @@ export default function KinhPhiHoatDong() {
   };
 
   const buildPaymentFileBaseName = (sheetData) => {
+    const titleUpper = String(sheetData?.ten_bang || '').toUpperCase();
     const act =
       sheetData?.ky?.loai_hoat_dong ||
-      (String(sheetData?.ten_bang || '').toUpperCase().includes('TIẾNG ANH')
+      (titleUpper.includes('TIẾNG ANH')
         ? 'tieng_anh'
+        : titleUpper.includes('CÂU LẠC BỘ AI') || titleUpper.includes('CLB AI')
+        ? 'ai'
         : 'bong_ban');
-    const actName = act === 'tieng_anh' ? 'TIẾNG ANH' : 'CLB BÓNG BÀN';
+    const actName = act === 'tieng_anh' ? 'TIẾNG ANH' : act === 'ai' ? 'CLB AI' : 'CLB BÓNG BÀN';
     const namHoc = sheetData?.ky?.nam_hoc || systemNamHoc || '';
     const titleMonthMatch = String(sheetData?.ten_bang || '').match(/THÁNG\s*0?(\d{1,2})/i);
     const thang = titleMonthMatch
@@ -2465,7 +2516,7 @@ export default function KinhPhiHoatDong() {
           <div className="kphd-matrix-bar">
             <div className="kphd-matrix-bar-title">
               <span className={`kphd-matrix-icon ${activity}`}>
-                <i className={`fas ${activity === 'bong_ban' ? 'fa-table-tennis' : 'fa-language'}`} />
+                <i className={`fas ${activityIcon(activity)}`} />
               </span>
               <h2>Bảng tính {activityLabel(activity)}</h2>
               <span className={`kphd-activity-badge ${activity}`}>{data.length} đợt thu</span>
@@ -2840,8 +2891,8 @@ export default function KinhPhiHoatDong() {
               <i className="fas fa-table-tennis" />
             </span>
             <div>
-              <strong>TABLE TENNIS & ENGLISH</strong>
-              <small>Kế toán CLB Bóng bàn & Tiếng Anh</small>
+              <strong>CLB BÓNG BÀN · TIẾNG ANH · AI</strong>
+              <small>Kế toán CLB Bóng bàn, Tiếng Anh & AI</small>
             </div>
           </div>
 
@@ -2912,6 +2963,7 @@ export default function KinhPhiHoatDong() {
                   <option value="">Tất cả hoạt động</option>
                   <option value="bong_ban">Bóng bàn</option>
                   <option value="tieng_anh">Tiếng Anh</option>
+                  <option value="ai">AI</option>
                 </select>
               </div>
             )}
@@ -2939,6 +2991,11 @@ export default function KinhPhiHoatDong() {
               {activeTab === 'tieng_anh' && (
                 <span className="kphd-metric-pill revenue">
                   Tổng doanh thu Tiếng Anh: <strong>{money(tiengAnhRevenue)}</strong>
+                </span>
+              )}
+              {activeTab === 'ai' && (
+                <span className="kphd-metric-pill revenue">
+                  Tổng doanh thu AI: <strong>{money(aiRevenue)}</strong>
                 </span>
               )}
               {activeTab === 'chi_tra' && (
@@ -3005,7 +3062,7 @@ export default function KinhPhiHoatDong() {
             <>
               {/* 2 Thẻ Bóng bàn & Tiếng Anh */}
               <div className="kphd-activity-split">
-                {(filters.loai_hoat_dong ? [filters.loai_hoat_dong] : ['bong_ban', 'tieng_anh']).map(
+                {(filters.loai_hoat_dong ? [filters.loai_hoat_dong] : ALL_ACTIVITIES).map(
                   (activity) => {
                   const actData = totals[activity] || {};
                   const actPeriods = activityPeriods(activity);
@@ -3024,9 +3081,7 @@ export default function KinhPhiHoatDong() {
                         <div className="kphd-activity-title">
                           <div className={`activity-symbol ${activity}`}>
                             <i
-                              className={`fas ${
-                                activity === 'bong_ban' ? 'fa-table-tennis' : 'fa-language'
-                              }`}
+                              className={`fas ${activityIcon(activity)}`}
                             />
                           </div>
                           <div>
@@ -3094,7 +3149,7 @@ export default function KinhPhiHoatDong() {
               </div>
 
               {/* Bảng tổng hợp 9 tháng năm học (giống hình mẫu Excel + chức năng In) */}
-              {(filters.loai_hoat_dong ? [filters.loai_hoat_dong] : ['bong_ban', 'tieng_anh']).map(
+              {(filters.loai_hoat_dong ? [filters.loai_hoat_dong] : ALL_ACTIVITIES).map(
                 (act, idx) =>
                   renderMonthlySummaryMatrix(
                     act,
@@ -3108,18 +3163,18 @@ export default function KinhPhiHoatDong() {
                               `${BASE}/tong-hop-9-thang/xuat?nam_hoc=${encodeURIComponent(
                                 systemNamHoc
                               )}`,
-                              `Tong_hop_9_thang_Bong_ban_Tieng_Anh_${systemNamHoc}.xlsx`
+                              `Tong_hop_9_thang_Bong_ban_Tieng_Anh_AI_${systemNamHoc}.xlsx`
                             )
                           }
                         >
-                          <i className="fas fa-file-excel" /> Xuất Excel cả 2 bảng
+                          <i className="fas fa-file-excel" /> Xuất Excel tất cả
                         </button>
                         <button
                           type="button"
                           className="kphd-btn sm"
-                          onClick={() => handlePrintMonthlySummary(['bong_ban', 'tieng_anh'])}
+                          onClick={() => handlePrintMonthlySummary(ALL_ACTIVITIES)}
                         >
-                          <i className="fas fa-print" /> In cả 2 bảng
+                          <i className="fas fa-print" /> In tất cả bảng
                         </button>
                       </>
                     ) : null
@@ -3130,6 +3185,7 @@ export default function KinhPhiHoatDong() {
 
           {activeTab === 'bong_ban' && renderPeriodTable('bong_ban')}
           {activeTab === 'tieng_anh' && renderPeriodTable('tieng_anh')}
+          {activeTab === 'ai' && renderPeriodTable('ai')}
 
           {activeTab === 'chi_tra' && (
             <div className="kphd-table-card">
@@ -3638,6 +3694,7 @@ export default function KinhPhiHoatDong() {
                 >
                   <option value="bong_ban">Câu lạc bộ Bóng bàn</option>
                   <option value="tieng_anh">Tiếng Anh người nước ngoài</option>
+                  <option value="ai">Câu lạc bộ AI</option>
                 </select>
               </label>
 
@@ -4224,7 +4281,7 @@ export default function KinhPhiHoatDong() {
           title={`Thiết lập định mức ${activityLabel(
             settingsModal.activity
           )} — Năm học ${systemNamHoc}`}
-          icon={settingsModal.activity === 'bong_ban' ? 'fa-table-tennis' : 'fa-language'}
+          icon={activityIcon(settingsModal.activity)}
           onClose={() => setSettingsModal(null)}
           wide
         >
@@ -4636,16 +4693,12 @@ export default function KinhPhiHoatDong() {
                 <i className="fas fa-chalkboard-teacher" /> Tổ trưởng bộ môn nhận phụ trách (Đợt 1)
               </h4>
               <div className="kphd-bql-leads-grid">
-                {['bong_ban', 'tieng_anh'].map((act) => {
+                {ALL_ACTIVITIES.map((act) => {
                   const lead = bqlConfigModal.to_truong_bm?.[act] || {};
                   return (
                     <div key={act} className="kphd-bql-lead-row">
                       <span className={`kphd-activity-badge ${act}`}>
-                        <i
-                          className={`fas ${
-                            act === 'bong_ban' ? 'fa-table-tennis' : 'fa-language'
-                          }`}
-                        />
+                        <i className={`fas ${activityIcon(act)}`} />
                         {activityLabel(act)}
                       </span>
                       <input
