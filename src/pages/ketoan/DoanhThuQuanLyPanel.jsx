@@ -971,7 +971,7 @@ export default function DoanhThuQuanLyPanel({
             link.href = url;
             link.setAttribute(
                 'download',
-                `Chi_Ho_Tro_Ban_Quan_Ly_Phuc_Vu_Ban_Tru_35_Thang_${mStr}-${nam}.xlsx`
+                `Chi_Ho_Tro_Ban_Quan_Ly_Phuc_Vu_Ban_Tru_Thang_${mStr}-${nam}.xlsx`
             );
             document.body.appendChild(link);
             link.click();
