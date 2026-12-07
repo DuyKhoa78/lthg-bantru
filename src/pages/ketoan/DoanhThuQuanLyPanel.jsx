@@ -1107,8 +1107,37 @@ export default function DoanhThuQuanLyPanel({
         const dateFooter = `TP. Hồ Chí Minh, ngày ${now.getDate()} tháng ${now.getMonth() + 1} năm ${now.getFullYear()}`;
 
         const allRows = liveGvcn.rows || [];
-        // Chia trang cân đối khổ A4 ngang (18 lớp trang 1, 11 lớp + Tổng cộng + Chữ ký trang 2) để chữ to rõ
-        const chunks = allRows.length > 20 ? [allRows.slice(0, 18), allRows.slice(18)] : [allRows];
+        // Ngắt trang tự nhiên theo khổ A4 ngang (lấp đầy trang 1, không để trang cuối chỉ có 1-3 dòng + Tổng cộng)
+        const chunks = [];
+        const firstPageFull = 23;
+        const maxSinglePageWithFooter = 16;
+        const minLastPageRows = 5;
+        if (allRows.length <= maxSinglePageWithFooter) {
+            chunks.push(allRows);
+        } else {
+            let start = 0;
+            while (start < allRows.length) {
+                const remaining = allRows.length - start;
+                if (remaining <= maxSinglePageWithFooter) {
+                    chunks.push(allRows.slice(start));
+                    break;
+                }
+                if (remaining <= firstPageFull) {
+                    // Tránh để trang cuối chỉ còn dòng Tổng cộng hoặc quá ít dòng
+                    const take = Math.max(10, remaining - minLastPageRows);
+                    chunks.push(allRows.slice(start, start + take));
+                    start += take;
+                } else {
+                    const afterTake = remaining - firstPageFull;
+                    const take =
+                        afterTake > 0 && afterTake < minLastPageRows
+                            ? remaining - minLastPageRows
+                            : firstPageFull;
+                    chunks.push(allRows.slice(start, start + take));
+                    start += take;
+                }
+            }
+        }
 
         return chunks.map((pageRows, pIdx) => {
             const isFirst = pIdx === 0;
@@ -1140,10 +1169,10 @@ export default function DoanhThuQuanLyPanel({
                         <div style="font-size:10pt;font-weight:bold;text-decoration:underline;">Độc lập - Tự do - Hạnh phúc</div>
                     </td>
                 </tr></table>
-                <div style="text-align:center;margin:8px 0 6px;">
+                <div style="text-align:center;margin:14px 0 14px;">
                     <div style="font-size:13pt;font-weight:bold;">BẢNG CHI GVCN CÔNG TÁC QUẢN LÝ HỌC SINH BÁN TRÚ THÁNG ${mStr}/${nam}</div>
                 </div>`
-                : `<div style="text-align:right;font-size:9pt;font-style:italic;margin-bottom:4px;">Bảng chi GVCN Tháng ${mStr}/${nam} — Trang ${pIdx + 1}/${chunks.length}</div>`;
+                : `<div style="text-align:right;font-size:9.5pt;font-style:italic;margin-bottom:8px;">Bảng chi GVCN Tháng ${mStr}/${nam} — Trang ${pIdx + 1}/${chunks.length}</div>`;
 
             const totalRow = isLast
                 ? `<tr style="background:#e2e8f0;font-weight:bold;">
