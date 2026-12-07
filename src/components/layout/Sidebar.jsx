@@ -22,7 +22,7 @@ const menuItems = [
     // ─── Kế toán (Chỉ Super Admin + Kế toán) ───
     { label: 'KẾ TOÁN', type: 'label', customRoleCheck: (u) => Boolean(u.is_superuser === true || u.role === 'super_admin' || u.is_ke_toan || u.role === 'ke_toan') },
     { to: '/tong-hop-chi-tra', icon: 'fas fa-file-invoice-dollar', label: 'Tổng hợp chi trả', customRoleCheck: (u) => Boolean(u.is_superuser === true || u.role === 'super_admin' || u.is_ke_toan || u.role === 'ke_toan') },
-    { to: '/quan-ly-kinh-phi-hoat-dong', icon: 'fas fa-table-tennis', label: 'Table Tennis & English', customRoleCheck: (u) => Boolean(u.is_superuser === true || u.role === 'super_admin' || u.is_ke_toan || u.role === 'ke_toan') },
+    { to: '/quan-ly-kinh-phi-hoat-dong', icon: 'fas fa-table-tennis', label: 'TT, English & AI', customRoleCheck: (u) => Boolean(u.is_superuser === true || u.role === 'super_admin' || u.is_ke_toan || u.role === 'ke_toan') },
 
     // ─── Quản lý danh mục (Admin + Quản lý + Kế toán xem) ───
     { label: 'QUẢN LÝ DANH MỤC', type: 'label', customRoleCheck: (u) => u.can_quan_ly_danh_muc || u.is_ke_toan },
