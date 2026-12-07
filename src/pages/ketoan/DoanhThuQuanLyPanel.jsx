@@ -974,9 +974,9 @@ export default function DoanhThuQuanLyPanel({
                 <td class="tl" style="font-weight:bold;">${m.ho_ten}</td>
                 <td class="tc">${m.nhiem_vu || ''}</td>
                 <td class="tc">${Number(m.he_so)}</td>
+                <td class="tl">${m.ghi_chu || ''}</td>
                 <td class="tr" style="font-weight:bold;">${formatTien(m.so_tien) || '0'}</td>
                 <td class="tc">${m.so_tai_khoan || ''}</td>
-                <td class="tl">${m.ghi_chu || ''}</td>
             </tr>`
             )
             .join('');
@@ -1006,9 +1006,9 @@ export default function DoanhThuQuanLyPanel({
                         <th>HỌ VÀ TÊN</th>
                         <th style="width:160px;">NHIỆM VỤ</th>
                         <th style="width:75px;">HỆ SỐ</th>
+                        <th style="width:140px;">GHI CHÚ</th>
                         <th style="width:140px;">SỐ TIỀN</th>
                         <th style="width:155px;">SỐ TÀI KHOẢN</th>
-                        <th style="width:140px;">GHI CHÚ</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -1016,8 +1016,9 @@ export default function DoanhThuQuanLyPanel({
                     <tr style="background:#e2e8f0;font-weight:bold;">
                         <td colspan="3" class="tc">Cộng</td>
                         <td class="tc">${liveBql.tong_he_so}</td>
+                        <td></td>
                         <td class="tr">${formatTien(liveBql.tong_tien_chi) || '0'}</td>
-                        <td colspan="2"></td>
+                        <td></td>
                     </tr>
                 </tbody>
             </table>
@@ -1122,9 +1123,9 @@ export default function DoanhThuQuanLyPanel({
                     <td class="tc">${r.so_hs}</td>
                     <td class="tr">${formatTien(r.tien_gvcn) || '0'}</td>
                     <td class="tr">${formatTien(r.tien_theo_hs) || '0'}</td>
-                    <td class="tc">${r.so_tai_khoan || ''}</td>
-                    <td class="tr" style="font-weight:bold;">${formatTien(r.so_tien_lanh) || '0'}</td>
                     <td class="tl">${r.ghi_chu || ''}</td>
+                    <td class="tr" style="font-weight:bold;">${formatTien(r.so_tien_lanh) || '0'}</td>
+                    <td class="tc">${r.so_tai_khoan || ''}</td>
                 </tr>`
                 )
                 .join('');
@@ -1187,9 +1188,9 @@ export default function DoanhThuQuanLyPanel({
                         <th style="width:82px;">SL HS BÁN TRÚ</th>
                         <th style="width:96px;">GVCN</th>
                         <th style="width:128px;">CHI THEO SL HS (${(liveGvcn.donGiaHs / 1000).toFixed(0)}.000Đ/HS)</th>
-                        <th style="width:140px;">SỐ TÀI KHOẢN</th>
-                        <th style="width:110px;">SỐ TIỀN LÃNH</th>
                         <th style="width:110px;">GHI CHÚ</th>
+                        <th style="width:110px;">SỐ TIỀN LÃNH</th>
+                        <th style="width:140px;">SỐ TÀI KHOẢN</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -2207,12 +2208,12 @@ export default function DoanhThuQuanLyPanel({
                                         <div>Chi theo SL HS ({(liveGvcn.donGiaHs / 1000).toFixed(0)}k/HS)</div>
                                         <div style={{ fontSize: '0.68rem', fontWeight: 500, color: '#64748b' }}>Công thức tự động</div>
                                     </th>
-                                    <th style={{ width: 170, minWidth: 170 }}>Số tài khoản thụ hưởng ✎</th>
+                                    <th style={{ minWidth: 140 }}>Ghi chú ✎</th>
                                     <th style={{ width: 125, minWidth: 125, textAlign: 'right' }} title="Công thức tự động (không sửa tay): = Phụ cấp GVCN + Chi theo SL HS">
                                         <div>Số tiền lãnh</div>
                                         <div style={{ fontSize: '0.68rem', fontWeight: 500, color: '#64748b' }}>Công thức tự động</div>
                                     </th>
-                                    <th style={{ minWidth: 140 }}>Ghi chú ✎</th>
+                                    <th style={{ width: 170, minWidth: 170 }}>Số tài khoản thụ hưởng ✎</th>
                                 </tr>
                             </thead>
                         <tbody>
@@ -2243,24 +2244,6 @@ export default function DoanhThuQuanLyPanel({
                                     <td style={{ padding: '4px 8px' }}>
                                         <input
                                             type="text"
-                                            placeholder="Số tài khoản..."
-                                            value={r.so_tai_khoan || ''}
-                                            onChange={(e) => {
-                                                const val = e.target.value;
-                                                setGvcnRows((prev) =>
-                                                    prev.map((item, i) => (i === idx ? { ...item, so_tai_khoan: val } : item))
-                                                );
-                                                setDirtyGvcn(true);
-                                            }}
-                                            style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '5px 8px' }}
-                                        />
-                                    </td>
-                                    <td className="money-cell" style={{ background: '#f8fafc', cursor: 'default', userSelect: 'none', fontWeight: 800, color: '#047857' }}>
-                                        {formatTien(r.so_tien_lanh) || '0'}
-                                    </td>
-                                    <td style={{ padding: '4px 8px' }}>
-                                        <input
-                                            type="text"
                                             placeholder="Ghi chú..."
                                             value={r.ghi_chu || ''}
                                             onChange={(e) => {
@@ -2271,6 +2254,24 @@ export default function DoanhThuQuanLyPanel({
                                                 setDirtyGvcn(true);
                                             }}
                                             style={{ width: '100%', border: '1px solid #e2e8f0', borderRadius: 6, padding: '5px 8px' }}
+                                        />
+                                    </td>
+                                    <td className="money-cell" style={{ background: '#f8fafc', cursor: 'default', userSelect: 'none', fontWeight: 800, color: '#047857' }}>
+                                        {formatTien(r.so_tien_lanh) || '0'}
+                                    </td>
+                                    <td style={{ padding: '4px 8px' }}>
+                                        <input
+                                            type="text"
+                                            placeholder="Số tài khoản..."
+                                            value={r.so_tai_khoan || ''}
+                                            onChange={(e) => {
+                                                const val = e.target.value;
+                                                setGvcnRows((prev) =>
+                                                    prev.map((item, i) => (i === idx ? { ...item, so_tai_khoan: val } : item))
+                                                );
+                                                setDirtyGvcn(true);
+                                            }}
+                                            style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '5px 8px' }}
                                         />
                                     </td>
                                 </tr>
