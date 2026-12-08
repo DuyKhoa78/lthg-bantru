@@ -56,7 +56,7 @@ const activityFullLabel = (value) =>
   value === 'bong_ban'
     ? 'Câu lạc bộ Bóng bàn'
     : value === 'ai'
-    ? 'Câu lạc bộ AI'
+    ? 'Tổ chức học AI'
     : 'Tiếng Anh người nước ngoài';
 const activityIcon = (value) =>
   value === 'bong_ban' ? 'fa-table-tennis' : value === 'ai' ? 'fa-robot' : 'fa-language';
@@ -2384,10 +2384,10 @@ export default function KinhPhiHoatDong() {
       sheetData?.ky?.loai_hoat_dong ||
       (titleUpper.includes('TIẾNG ANH')
         ? 'tieng_anh'
-        : titleUpper.includes('CÂU LẠC BỘ AI') || titleUpper.includes('CLB AI')
+        : titleUpper.includes('HỌC AI') || titleUpper.includes('QUẢN LÝ AI') || titleUpper.includes('CÂU LẠC BỘ AI') || titleUpper.includes('CLB AI')
         ? 'ai'
         : 'bong_ban');
-    const actName = act === 'tieng_anh' ? 'TIẾNG ANH' : act === 'ai' ? 'CLB AI' : 'CLB BÓNG BÀN';
+    const actName = act === 'tieng_anh' ? 'TIẾNG ANH' : act === 'ai' ? 'AI' : 'CLB BÓNG BÀN';
     const namHoc = sheetData?.ky?.nam_hoc || systemNamHoc || '';
     const titleMonthMatch = String(sheetData?.ten_bang || '').match(/THÁNG\s*0?(\d{1,2})/i);
     const thang = titleMonthMatch
@@ -3694,7 +3694,7 @@ export default function KinhPhiHoatDong() {
                 >
                   <option value="bong_ban">Câu lạc bộ Bóng bàn</option>
                   <option value="tieng_anh">Tiếng Anh người nước ngoài</option>
-                  <option value="ai">Câu lạc bộ AI</option>
+                  <option value="ai">Tổ chức học AI</option>
                 </select>
               </label>
 
