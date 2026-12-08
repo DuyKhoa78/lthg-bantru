@@ -1,10 +1,10 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { Html5Qrcode } from 'html5-qrcode';
 import api from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
 import { useAlert } from '../../hooks/useAlert.jsx';
 import { exportYTeExcel, exportYTePDF } from '../../utils/yTeExport';
+import TeacherQRScannerModal from '../../components/TeacherQRScannerModal';
 import '../../styles/admin.css';
 
 // Trích xuất ID giáo viên từ chuỗi QR (VD: "GV: GV016", "GV016", "GV: 16", "16")
@@ -21,27 +21,6 @@ function parseTeacherIdFromQr(rawText) {
     return Number.isInteger(id) && id > 0 ? id : null;
   }
   return null;
-}
-
-// Phát âm thanh phản hồi khi quét QR (WebAudio)
-function playQrBeep(type = 'success') {
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.type = type === 'success' ? 'sine' : 'triangle';
-    osc.frequency.value = type === 'success' ? 880 : (type === 'info' ? 660 : 320);
-    gain.gain.setValueAtTime(0.18, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.18);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.18);
-  } catch {
-    // ignore audio errors
-  }
 }
 
 // Chuyển YYYY-MM-DD → DD/MM/YYYY
@@ -91,17 +70,9 @@ export default function DiemDanhGV() {
   const [confirmAllOpen, setConfirmAllOpen] = useState(false);
   const [confirmAllSaving, setConfirmAllSaving] = useState(false);
 
-  // ─── QR Scanner Điểm danh Giáo viên ───
+  // ─── QR Scanner Điểm danh Giáo viên (Giao diện Mobile chuẩn giống quét HS) ───
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [qrTargetCa, setQrTargetCa] = useState('0'); // '0' (Ca Ăn) hoặc '1' (Ca Ngủ)
-  const [qrCameraError, setQrCameraError] = useState('');
-  const [qrManualInput, setQrManualInput] = useState('');
-  const [qrLastFeedback, setQrLastFeedback] = useState(null); // { type: 'success'|'info'|'warning'|'error', text, time }
-  const [qrHistory, setQrHistory] = useState([]);
-  const [qrFacingMode, setQrFacingMode] = useState('environment');
-  const qrScannerRef = useRef(null);
-  const lastScannedRef = useRef({ code: '', ts: 0 });
-  const qrProcessRef = useRef(null);
 
   // Fetch duty schedule for selected date
   const loadDayData = useCallback(async (selectedDate, silent = false) => {
@@ -374,36 +345,20 @@ export default function DiemDanhGV() {
 
 
   // Xử lý điểm danh GV khi quét được mã QR (chỉ điểm danh Ca Ăn hoặc Ca Ngủ)
-  const handleQrDecoded = useCallback(async (rawText) => {
+  const handleScanTeacherQr = useCallback(async (rawText) => {
     const cleanText = String(rawText || '').trim();
-    if (!cleanText) return;
+    if (!cleanText) return null;
 
-    const dedupeKey = `${qrTargetCa}::${cleanText}`;
-    const now = Date.now();
-    if (lastScannedRef.current.code === dedupeKey && now - lastScannedRef.current.ts < 2500) {
-      return;
-    }
-    lastScannedRef.current = { code: dedupeKey, ts: now };
-
-    const timeStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     const targetCaNum = qrTargetCa === '1' ? 1 : 0;
     const targetCaLabel = targetCaNum === 0 ? 'Ca Ăn' : 'Ca Ngủ';
-    const pushFeedback = (type, text) => {
-      playQrBeep(type === 'success' ? 'success' : (type === 'info' ? 'info' : 'warning'));
-      const item = { type, text, time: timeStr, code: cleanText };
-      setQrLastFeedback(item);
-      setQrHistory((prev) => [item, ...prev].slice(0, 8));
-    };
 
     if (date > todayVN()) {
-      pushFeedback('warning', 'Không thể điểm danh cho ngày trong tương lai!');
-      return;
+      return { type: 'warning', text: 'Không thể điểm danh cho ngày trong tương lai!' };
     }
 
     const gvId = parseTeacherIdFromQr(cleanText);
     if (!gvId) {
-      pushFeedback('error', `Mã QR không hợp lệ: "${cleanText}" (cần mã dạng GV: GV0xx)`);
-      return;
+      return { type: 'error', text: `Mã QR không hợp lệ: "${cleanText}" (cần mã dạng GV: GV0xx)` };
     }
 
     const matchedRecords = records.filter((r) => {
@@ -416,8 +371,10 @@ export default function DiemDanhGV() {
       const otherCaNum = targetCaNum === 0 ? 1 : 0;
       const hasOtherCa = records.some((r) => r.loai_truc === otherCaNum && Number(r.ma_gv_truc_thay_id || r.ma_gv_id) === gvId);
       const hintStr = hasOtherCa ? ` (GV này có lịch ở: ${otherCaNum === 0 ? 'Ca Ăn' : 'Ca Ngủ'})` : '';
-      pushFeedback('warning', `⚠️ Mã GV${String(gvId).padStart(3, '0')} không có lịch trực ${targetCaLabel} ngày ${fmtDate(date)}${hintStr}.`);
-      return;
+      return {
+        type: 'warning',
+        text: `⚠️ Mã GV${String(gvId).padStart(3, '0')} không có lịch trực ${targetCaLabel} ngày ${fmtDate(date)}${hintStr}.`,
+      };
     }
 
     try {
@@ -444,63 +401,13 @@ export default function DiemDanhGV() {
 
       const uniqueDetails = [...new Set(updatedDetails)].join(', ');
       if (anyNewlyMarked) {
-        pushFeedback('success', `✅ Đã điểm danh Có mặt: ${teacherName} — ${uniqueDetails}`);
-      } else {
-        pushFeedback('info', `ℹ️ ${teacherName} (${uniqueDetails}) đã được điểm danh Có mặt trước đó.`);
+        return { type: 'success', text: `✅ Đã điểm danh Có mặt: ${teacherName} — ${uniqueDetails}` };
       }
+      return { type: 'info', text: `ℹ️ ${teacherName} (${uniqueDetails}) đã điểm danh Có mặt trước đó.` };
     } catch (err) {
-      pushFeedback('error', `Lỗi điểm danh QR: ${err.response?.data?.error || err.message}`);
+      return { type: 'error', text: `Lỗi điểm danh QR: ${err.response?.data?.error || err.message}` };
     }
   }, [date, records, qrTargetCa]);
-
-  useEffect(() => {
-    qrProcessRef.current = handleQrDecoded;
-  }, [handleQrDecoded]);
-
-  // Khởi chạy / dừng Camera quét QR khi mở/đóng Modal
-  useEffect(() => {
-    if (!qrModalOpen) return undefined;
-    let isCancelled = false;
-    let scannerInstance = null;
-
-    const startCamera = async () => {
-      setQrCameraError('');
-      try {
-        await new Promise((r) => setTimeout(r, 120));
-        if (isCancelled) return;
-        const el = document.getElementById('gv-qr-reader');
-        if (!el) return;
-        scannerInstance = new Html5Qrcode('gv-qr-reader');
-        qrScannerRef.current = scannerInstance;
-        await scannerInstance.start(
-          { facingMode: qrFacingMode },
-          { fps: 10, qrbox: { width: 230, height: 230 } },
-          (decodedText) => {
-            if (qrProcessRef.current) qrProcessRef.current(decodedText);
-          },
-          () => {}
-        );
-      } catch (err) {
-        if (!isCancelled) {
-          setQrCameraError(
-            'Không thể mở camera (chưa cấp quyền hoặc thiết bị không có camera). Bạn vẫn có thể dùng máy quét cầm tay hoặc nhập mã GV bên dưới.'
-          );
-          console.warn('QR Camera error:', err);
-        }
-      }
-    };
-
-    startCamera();
-
-    return () => {
-      isCancelled = true;
-      const inst = scannerInstance || qrScannerRef.current;
-      qrScannerRef.current = null;
-      if (inst) {
-        inst.stop().then(() => inst.clear()).catch(() => {});
-      }
-    };
-  }, [qrModalOpen, qrFacingMode]);
 
   if (user && !isAllowed) {
     return <Navigate to="/" replace />;
@@ -550,7 +457,6 @@ export default function DiemDanhGV() {
                 const mins = now.getHours() * 60 + now.getMinutes();
                 setQrTargetCa(mins >= 12 * 60 + 15 ? '1' : '0');
               }
-              setQrLastFeedback(null);
               setQrModalOpen(true);
             }}
             disabled={loading || isFutureDate}
@@ -1376,193 +1282,15 @@ export default function DiemDanhGV() {
 
 
 
-      {/* ─── MODAL QUÉT MÃ QR ĐIỂM DANH GIÁO VIÊN ─── */}
-      {qrModalOpen && (
-        <div className="modal-overlay open" onClick={() => setQrModalOpen(false)}>
-          <div className="modal-box" style={{ maxWidth: 520, width: '95%' }} onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <div className="modal-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <i className="fas fa-qrcode" style={{ color: '#4338ca' }}></i>
-                Quét mã QR Điểm danh GV ({fmtDate(date)})
-              </div>
-              <button className="modal-close" onClick={() => setQrModalOpen(false)}>
-                <i className="fas fa-times"></i>
-              </button>
-            </div>
-
-            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              {/* BẮT BUỘC CHỌN CA TRỰC TRƯỚC KHI QUÉT (CHỈ CA ĂN HOẶC CA NGỦ) */}
-              <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 10, padding: '10px 12px' }}>
-                <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#334155', marginBottom: 8 }}>
-                  <i className="fas fa-clock" style={{ color: '#4338ca', marginRight: 6 }}></i>
-                  Chọn ca cần điểm danh khi quét QR:
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
-                  {[
-                    { key: '0', label: 'Ca Ăn', icon: 'fa-utensils', activeBg: '#ea580c' },
-                    { key: '1', label: 'Ca Ngủ', icon: 'fa-bed', activeBg: '#4338ca' },
-                  ].map((opt) => {
-                    const active = qrTargetCa === opt.key;
-                    return (
-                      <button
-                        key={opt.key}
-                        type="button"
-                        onClick={() => {
-                          setQrTargetCa(opt.key);
-                          setQrLastFeedback(null);
-                        }}
-                        style={{
-                          padding: '9px 8px',
-                          borderRadius: 8,
-                          border: active ? `2px solid ${opt.activeBg}` : '1.5px solid #cbd5e1',
-                          background: active ? opt.activeBg : '#ffffff',
-                          color: active ? '#ffffff' : '#334155',
-                          fontWeight: 700,
-                          fontSize: '0.84rem',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: 6,
-                          transition: 'all 0.15s ease',
-                        }}
-                      >
-                        <i className={`fas ${opt.icon}`}></i>
-                        <span>{opt.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Khung Camera QR */}
-              <div
-                style={{
-                  background: '#0f172a',
-                  borderRadius: 12,
-                  overflow: 'hidden',
-                  position: 'relative',
-                  minHeight: 240,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <div id="gv-qr-reader" style={{ width: '100%' }} />
-                {qrCameraError && (
-                  <div style={{ padding: 20, textAlign: 'center', color: '#fde68a', fontSize: '0.86rem', lineHeight: 1.5 }}>
-                    <i className="fas fa-video-slash fa-2x" style={{ marginBottom: 8, display: 'block' }}></i>
-                    {qrCameraError}
-                  </div>
-                )}
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: '0.8rem', color: '#64748b' }}>
-                  <i className="fas fa-info-circle"></i> Đưa mã QR trên Thẻ Bán Trú GV vào khung hình
-                </span>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => setQrFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'))}
-                  style={{ fontSize: '0.78rem', gap: 5 }}
-                >
-                  <i className="fas fa-sync-alt"></i> Đổi Camera ({qrFacingMode === 'environment' ? 'Sau' : 'Trước'})
-                </button>
-              </div>
-
-              {/* Ô nhập tay / máy quét QR USB */}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (qrManualInput.trim()) {
-                    handleQrDecoded(qrManualInput.trim());
-                    setQrManualInput('');
-                  }
-                }}
-                style={{ display: 'flex', gap: 8 }}
-              >
-                <input
-                  type="text"
-                  className="form-control"
-                  value={qrManualInput}
-                  onChange={(e) => setQrManualInput(e.target.value)}
-                  placeholder="Hoặc quét bằng máy cầm tay / nhập mã GV (VD: GV016)..."
-                  style={{ flex: 1 }}
-                />
-                <button
-                  type="submit"
-                  className="btn btn-primary"
-                  style={{ background: '#4338ca', borderColor: '#4338ca', whiteSpace: 'nowrap' }}
-                >
-                  <i className="fas fa-check"></i> Xác nhận
-                </button>
-              </form>
-
-              {/* Kết quả quét gần nhất */}
-              {qrLastFeedback && (
-                <div
-                  style={{
-                    padding: '10px 14px',
-                    borderRadius: 10,
-                    fontSize: '0.88rem',
-                    fontWeight: 600,
-                    background:
-                      qrLastFeedback.type === 'success'
-                        ? '#f0fdf4'
-                        : qrLastFeedback.type === 'info'
-                          ? '#eff6ff'
-                          : qrLastFeedback.type === 'warning'
-                            ? '#fffbeb'
-                            : '#fef2f2',
-                    border: `1px solid ${
-                      qrLastFeedback.type === 'success'
-                        ? '#86efac'
-                        : qrLastFeedback.type === 'info'
-                          ? '#93c5fd'
-                          : qrLastFeedback.type === 'warning'
-                            ? '#fcd34d'
-                            : '#fca5a5'
-                    }`,
-                    color:
-                      qrLastFeedback.type === 'success'
-                        ? '#166534'
-                        : qrLastFeedback.type === 'info'
-                          ? '#1e40af'
-                          : qrLastFeedback.type === 'warning'
-                            ? '#92400e'
-                            : '#991b1b',
-                  }}
-                >
-                  <div>{qrLastFeedback.text}</div>
-                  <div style={{ fontSize: '0.74rem', opacity: 0.75, marginTop: 2 }}>Lúc {qrLastFeedback.time}</div>
-                </div>
-              )}
-
-              {/* Lịch sử vừa quét */}
-              {qrHistory.length > 1 && (
-                <div style={{ maxHeight: 130, overflowY: 'auto', borderTop: '1px solid #e2e8f0', paddingTop: 8 }}>
-                  <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', marginBottom: 4 }}>
-                    LỊCH SỬ VỪA QUÉT ({qrHistory.length})
-                  </div>
-                  {qrHistory.slice(1).map((h, idx) => (
-                    <div key={idx} style={{ fontSize: '0.78rem', color: '#475569', padding: '2px 0', display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{h.text}</span>
-                      <span style={{ color: '#94a3b8', flexShrink: 0 }}>{h.time}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="modal-footer" style={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <button type="button" className="btn btn-ghost" onClick={() => setQrModalOpen(false)}>
-                Đóng
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* ─── MODAL QUÉT MÃ QR ĐIỂM DANH GIÁO VIÊN (CHUẨN ĐIỆN THOẠI GIỐNG QUÉT HS) ─── */}
+      <TeacherQRScannerModal
+        isOpen={qrModalOpen}
+        onClose={() => setQrModalOpen(false)}
+        dateLabel={fmtDate(date)}
+        targetCa={qrTargetCa}
+        onChangeTargetCa={setQrTargetCa}
+        onScanTeacherQr={handleScanTeacherQr}
+      />
 
       {/* ─── MODAL CONFIRM: ĐIỂM DANH TẤT CẢ CÓ MẶT ─── */}
       {confirmAllOpen && (

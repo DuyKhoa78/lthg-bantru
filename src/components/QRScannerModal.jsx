@@ -393,14 +393,18 @@ export default function QRScannerModal({
                     }
                 }
 
-                // 2. Cấu hình máy quét: chỉ QR_CODE, fps 15, vùng quét 80%
+                // 2. Cấu hình máy quét độ nhạy cao: chỉ QR_CODE, fps 25, HD 720p, vùng quét 82%
                 const config = {
-                    fps: 15,
+                    fps: 25,
                     qrbox: (viewfinderWidth, viewfinderHeight) => {
                         const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
-                        const boxSize = Math.floor(minEdge * 0.75);
-                        const safeEdge = Math.max(80, Math.min(boxSize, minEdge - 16));
+                        const boxSize = Math.floor(minEdge * 0.82);
+                        const safeEdge = Math.max(100, Math.min(boxSize, minEdge - 12));
                         return { width: safeEdge, height: safeEdge };
+                    },
+                    videoConstraints: {
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 },
                     },
                     disableFlip: false,
                 };
