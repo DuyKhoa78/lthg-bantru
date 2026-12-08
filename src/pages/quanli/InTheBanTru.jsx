@@ -10,11 +10,12 @@ import './InTheBanTru.css';
 // Ảnh khung dán 3x4 tiêu chuẩn in ấn (tỷ lệ 3:4 chuẩn)
 const pastePhotoAvatar = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 133'><rect width='100' height='133' fill='%23fafafa' stroke='%23cbd5e1' stroke-width='2' stroke-dasharray='4'/><text x='50' y='58' font-family='sans-serif' font-size='9' font-weight='bold' fill='%2394a3b8' text-anchor='middle'>ẢNH THẺ</text><text x='50' y='76' font-family='sans-serif' font-size='12' font-weight='900' fill='%2364748b' text-anchor='middle'>3 x 4 cm</text><text x='50' y='94' font-family='sans-serif' font-size='8' fill='%2394a3b8' text-anchor='middle'>(Dán tại đây)</text></svg>";
 
-// Bảng màu truyền thống theo khối: Khối 10 đỏ đô, Khối 11 xanh ngọc, Khối 12 xanh navy.
+// Bảng màu truyền thống theo khối: Khối 10 đỏ đô, Khối 11 xanh ngọc, Khối 12 xanh navy, Giáo viên xanh hoàng gia.
 const colorThemes = {
     red: { navy: '#450a0a', blue: '#991b1b', gold: '#d97706', text: '#fef08a', label: 'Khối 10 (Đỏ đô)' },
     teal: { navy: '#042f2e', blue: '#0f766e', gold: '#0d9488', text: '#bae6fd', label: 'Khối 11 (Xanh ngọc)' },
-    navy: { navy: '#0a192f', blue: '#1e3a8a', gold: '#38bdf8', text: '#bae6fd', label: 'Khối 12 (Xanh navy)' }
+    navy: { navy: '#0a192f', blue: '#1e3a8a', gold: '#38bdf8', text: '#bae6fd', label: 'Khối 12 (Xanh navy)' },
+    gv: { navy: '#1e1b4b', blue: '#3730a3', gold: '#f59e0b', text: '#fef08a', label: 'Giáo viên (Xanh Hoàng Gia)' },
 };
 
 // Component render mã QR chuẩn quang học 100% bằng QRCode.js
@@ -83,7 +84,7 @@ function handleAvatarError(e) {
 
 
 // MẶT SAU THẺ BÁN TRÚ (Kích thước chuẩn 8.8 x 5.5 cm | Đồng bộ màu sắc | Độc lập 1 trang)
-function CardBack({ themeKey = 'red', namHoc }) {
+export function CardBack({ themeKey = 'red', isTeacher = false }) {
     const theme = colorThemes[themeKey] || colorThemes.red;
     const cardStyle = {
         '--primary-navy': theme.navy,
@@ -91,6 +92,20 @@ function CardBack({ themeKey = 'red', namHoc }) {
         '--gold-accent': theme.gold,
         '--gold-text': theme.text,
     };
+
+    const rules = isTeacher
+        ? [
+            'Đeo thẻ khi thực hiện nhiệm vụ trực bán trú.',
+            'Quét mã QR trên thẻ để điểm danh ca trực.',
+            'Giữ thẻ sạch, không làm hỏng hoặc mờ mã QR.',
+            'Không cho người khác mượn thẻ hoặc dùng chung.',
+        ]
+        : [
+            'Đeo thẻ khi vào nhà ăn, phòng nghỉ trưa.',
+            'Quét mã QR để điểm danh.',
+            'Giữ thẻ sạch, không làm hỏng hoặc mờ mã QR.',
+            'Không cho mượn thẻ hoặc dùng thẻ của người khác.',
+        ];
 
     return (
         <div className="smart-id-card card-horizontal-view card-back-view" style={cardStyle}>
@@ -109,23 +124,97 @@ function CardBack({ themeKey = 'red', namHoc }) {
             {/* NỘI DUNG 4 ĐIỀU QUY ĐỊNH SỬ DỤNG THẺ */}
             <div className="card-back-content">
                 <ul className="card-back-rules">
-                    <li>
-                        <span className="rule-num">1.</span>
-                        <span>Đeo thẻ khi vào nhà ăn, phòng nghỉ trưa.</span>
-                    </li>
-                    <li>
-                        <span className="rule-num">2.</span>
-                        <span>Quét mã QR để điểm danh.</span>
-                    </li>
-                    <li>
-                        <span className="rule-num">3.</span>
-                        <span>Giữ thẻ sạch, không làm hỏng hoặc mờ mã QR.</span>
-                    </li>
-                    <li>
-                        <span className="rule-num">4.</span>
-                        <span>Không cho mượn thẻ hoặc dùng thẻ của người khác.</span>
-                    </li>
+                    {rules.map((text, idx) => (
+                        <li key={idx}>
+                            <span className="rule-num">{idx + 1}.</span>
+                            <span>{text}</span>
+                        </li>
+                    ))}
                 </ul>
+            </div>
+        </div>
+    );
+}
+
+// MẶT TRƯỚC THẺ GIÁO VIÊN BÁN TRÚ (Kích thước chuẩn 8.8 x 5.5 cm | Xanh Hoàng Gia - Vàng Kim)
+export function CardFrontGV({ teacher, namHoc, schoolName }) {
+    if (!teacher) return <div className="print-item-cell" style={{ border: 'none', background: 'transparent' }} />;
+
+    const displaySchoolName = schoolName || 'TRƯỜNG THCS VÀ THPT LÊ THỊ HỒNG GẤM';
+    const isLongSchoolName = displaySchoolName.length > 29;
+    const theme = colorThemes.gv;
+    const cardId = teacher.id || `GV${String(teacher.raw_id || 0).padStart(3, '0')}`;
+    const qrText = `GV: ${cardId}`;
+    const displayName = (teacher.name || teacher.ho_ten || '').toUpperCase().normalize('NFC');
+    const avatarSrc = getStudentAvatarUrl(teacher);
+    const nameFontSize = displayName.length > 24 ? '8.8px' : (displayName.length > 17 ? '9.8px' : '11px');
+
+    const cardStyle = {
+        '--primary-navy': theme.navy,
+        '--primary-blue': theme.blue,
+        '--gold-accent': theme.gold,
+        '--gold-text': theme.text,
+    };
+
+    return (
+        <div className="smart-id-card card-horizontal-view" style={cardStyle}>
+            {/* HEADER */}
+            <div className="card-h-head">
+                <img src="/logo.png" alt={`Logo ${displaySchoolName}`} className="head-logo-img" onError={(e) => { e.target.src = '/icons.svg'; }} />
+                <div className="head-titles">
+                    <div className="title-sub">SỞ GIÁO DỤC VÀ ĐÀO TẠO TP. HỒ CHÍ MINH</div>
+                    <div className={`title-school${isLongSchoolName ? ' title-school-long' : ''}`}>{displaySchoolName}</div>
+                </div>
+                <div className="year-tag">{namHoc || '2026 - 2027'}</div>
+            </div>
+
+            {/* WATERMARK TRỐNG ĐỒNG BẢO MẬT CHÌM */}
+            <div className="card-watermark-trongdong">
+                <img src="/trong-dong-user.png" alt="Trống đồng" />
+            </div>
+
+            {/* TIÊU ĐỀ THẺ */}
+            <div className="card-main-title">
+                <span className="title-text">THẺ GIÁO VIÊN BÁN TRÚ</span>
+            </div>
+
+            {/* THÔNG TIN CHI TIẾT */}
+            <div className="card-h-content">
+                <div className="avatar-frame">
+                    <img
+                        src={avatarSrc}
+                        alt={displayName}
+                        onError={handleAvatarError}
+                    />
+                </div>
+
+                <div className="info-column">
+                    <div className="student-name-block">
+                        <div className="name-label">HỌ VÀ TÊN</div>
+                        <div className="student-fullname-val" style={{ fontSize: nameFontSize }} title={displayName}>
+                            {displayName}
+                        </div>
+                    </div>
+
+                    <div className="meta-row-clean meta-row-lop">
+                        <span className="meta-lbl">Chức vụ:</span>
+                        <span className="meta-val-lop" style={{ fontSize: (teacher.chuc_vu || '').length > 14 ? '7.8px' : undefined }}>
+                            {teacher.chuc_vu || 'Giáo viên'}
+                        </span>
+                    </div>
+
+                    <div className="meta-row-clean meta-row-id">
+                        <span className="meta-lbl meta-lbl-id">Mã GV:</span>
+                        <span className="meta-id-highlight">{cardId}</span>
+                        <span className="meta-sep">•</span>
+                        <span className="meta-val">{teacher.gt === 0 ? 'Nam' : 'Nữ'}</span>
+                    </div>
+                </div>
+
+                {/* MÃ QR GIÁO VIÊN */}
+                <div className="qr-wrapper-zone">
+                    <QRCodeView value={qrText} size={54} />
+                </div>
             </div>
         </div>
     );
@@ -224,8 +313,9 @@ export default function InTheBanTru() {
     // ── 2 Chế độ chính: 'lop' (In theo lớp) hoặc 'canhan' (In cá nhân) ──
     const [activeTab, setActiveTab] = useState(() => searchParams.get('mode') || (searchParams.get('id') || searchParams.get('hs') ? 'canhan' : 'lop'));
 
-    // ── Dữ liệu học sinh từ Backend ──
+    // ── Dữ liệu học sinh & giáo viên từ Backend ──
     const [students, setStudents] = useState([]);
+    const [teachers, setTeachers] = useState([]);
     const [classes, setClasses] = useState([]);
     const [namHoc, setNamHoc] = useState('2026-2027');
     const [loading, setLoading] = useState(true);
@@ -238,22 +328,31 @@ export default function InTheBanTru() {
     const [individualSearch, setIndividualSearch] = useState('');
     const [individualLopFilter, setIndividualLopFilter] = useState('all');
 
+    // ── Bộ lọc In thẻ Giáo viên ──
+    const [gvFilterMode, setGvFilterMode] = useState('all'); // 'all' | 'has_photo' | 'single'
+    const [gvSearch, setGvSearch] = useState('');
+    const [selectedGvId, setSelectedGvId] = useState('');
+
     // Ref lưu id học sinh từ URL lúc mở trang (tránh re-trigger effect khi searchParams thay đổi)
     const initialQueryIdRef = useRef(searchParams.get('id') || searchParams.get('hs'));
 
-    // Tải danh sách học sinh từ backend khi mount
+    // Tải danh sách học sinh & giáo viên từ backend khi mount
     useEffect(() => {
         let isMounted = true;
         async function loadData() {
             setLoading(true);
             try {
-                const res = await api.get('/api/the-ban-tru/danh-sach');
-                if (isMounted && res.data?.ok) {
-                    const rawList = res.data.students || [];
+                const [hsRes, gvRes] = await Promise.allSettled([
+                    api.get('/api/the-ban-tru/danh-sach'),
+                    api.get('/api/the-ban-tru/giao-vien'),
+                ]);
+                if (isMounted && hsRes.status === 'fulfilled' && hsRes.value.data?.ok) {
+                    const data = hsRes.value.data;
+                    const rawList = data.students || [];
                     const sortedList = [...rawList].sort((a, b) => Number(a.raw_id ?? a.id) - Number(b.raw_id ?? b.id));
                     setStudents(sortedList);
-                    setClasses(res.data.classes || []);
-                    setNamHoc(res.data.nam_hoc || '2026-2027');
+                    setClasses(data.classes || []);
+                    setNamHoc(data.nam_hoc || '2026-2027');
 
                     // Nếu có param id từ URL, chọn học sinh đó
                     const queryId = initialQueryIdRef.current;
@@ -265,8 +364,18 @@ export default function InTheBanTru() {
                         }
                     }
                 }
+                if (isMounted && gvRes.status === 'fulfilled' && gvRes.value.data?.ok) {
+                    const gvList = gvRes.value.data.teachers || [];
+                    setTeachers(gvList);
+                    if (gvList.length > 0) {
+                        setSelectedGvId((prev) => prev || gvList[0].id);
+                    }
+                    if (gvRes.value.data.nam_hoc) {
+                        setNamHoc((prev) => prev || gvRes.value.data.nam_hoc);
+                    }
+                }
             } catch (err) {
-                console.error('Lỗi tải danh sách học sinh in thẻ:', err);
+                console.error('Lỗi tải danh sách in thẻ:', err);
             } finally {
                 if (isMounted) setLoading(false);
             }
@@ -321,8 +430,28 @@ export default function InTheBanTru() {
     const [cardSide, setCardSide] = useState('front');
     const [backThemeOverride, setBackThemeOverride] = useState(null);
 
+    // Danh sách giáo viên lọc theo tìm kiếm
+    const filteredTeachers = useMemo(() => {
+        const q = gvSearch.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+        return teachers.filter((t) => {
+            if (gvFilterMode === 'has_photo' && !t.avatar_url) return false;
+            if (!q) return true;
+            const hay = `${t.id} ${t.ho_ten} ${t.chuc_vu}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+            return hay.includes(q);
+        });
+    }, [teachers, gvFilterMode, gvSearch]);
+
+    const currentSingleTeacher = useMemo(() => {
+        if (selectedGvId) {
+            const found = teachers.find((t) => t.id === selectedGvId || String(t.raw_id) === selectedGvId);
+            if (found) return found;
+        }
+        return filteredTeachers[0] || teachers[0] || null;
+    }, [teachers, selectedGvId, filteredTeachers]);
+
     // Xác định màu sắc mặt sau đồng bộ với mặt trước
     const currentBackThemeKey = useMemo(() => {
+        if (activeTab === 'giaovien') return 'gv';
         if (backThemeOverride) return backThemeOverride;
         if (activeTab === 'canhan') {
             const lop = currentIndividualStudent?.lop || '';
@@ -337,25 +466,36 @@ export default function InTheBanTru() {
         return 'red';
     }, [activeTab, currentIndividualStudent, selectedLop, backThemeOverride]);
 
-    // Danh sách học sinh cần in
-    const targetStudents = useMemo(() => {
+    // Danh sách đối tượng cần in (học sinh hoặc giáo viên)
+    const targetItems = useMemo(() => {
+        if (activeTab === 'giaovien') {
+            return gvFilterMode === 'single'
+                ? (currentSingleTeacher ? [currentSingleTeacher] : [])
+                : filteredTeachers;
+        }
         return activeTab === 'canhan' ? (currentIndividualStudent ? [currentIndividualStudent] : []) : classStudents;
-    }, [activeTab, currentIndividualStudent, classStudents]);
+    }, [activeTab, gvFilterMode, currentSingleTeacher, filteredTeachers, currentIndividualStudent, classStudents]);
 
     // Chia nhóm 8 thẻ / tờ A4 (cho chế độ in A4 ghép khổ chuẩn 8.8 x 5.5 cm)
     const sheetChunks = useMemo(() => {
         const chunks = [];
-        for (let i = 0; i < targetStudents.length; i += 8) {
-            chunks.push(targetStudents.slice(i, i + 8));
+        for (let i = 0; i < targetItems.length; i += 8) {
+            chunks.push(targetItems.slice(i, i + 8));
         }
         return chunks;
-    }, [targetStudents]);
+    }, [targetItems]);
 
     // Thao tác in (đặt tên file PDF không dấu chuẩn xác khi Lưu dưới dạng PDF)
     const handlePrint = () => {
         const prevTitle = document.title;
-        if (activeTab === 'canhan' && currentIndividualStudent) {
-            document.title = `The_Ban_Tru_MSBT_${currentIndividualStudent.id}_${toSafeAsciiFilename(currentIndividualStudent.ho_ten)}`;
+        if (activeTab === 'giaovien') {
+            if (gvFilterMode === 'single' && currentSingleTeacher) {
+                document.title = `The_Ban_Tru_${currentSingleTeacher.id}_${toSafeAsciiFilename(currentSingleTeacher.ho_ten)}`;
+            } else {
+                document.title = `Danh_Sach_The_Ban_Tru_Giao_Vien_NH_${namHoc}`;
+            }
+        } else if (activeTab === 'canhan' && currentIndividualStudent) {
+            document.title = `The_Ban_Tru_MSBT_${currentIndividualStudent.id}_${toSafeAsciiFilename(currentIndividualStudent.ho_ten || currentIndividualStudent.name)}`;
         } else if (selectedLop === 'all') {
             document.title = `Danh_Sach_The_Ban_Tru_Toan_Truong_NH_${namHoc}`;
         } else if (selectedLop.startsWith('khoi_')) {
@@ -403,7 +543,7 @@ export default function InTheBanTru() {
                 </div>
             </div>
 
-            {/* ── TAB CHUYỂN ĐỔI CHẾ ĐỘ: 1. IN THEO LỚP  |  2. IN CÁ NHÂN ── */}
+            {/* ── TAB CHUYỂN ĐỔI CHẾ ĐỘ: 1. IN THEO LỚP  |  2. IN CÁ NHÂN  |  3. IN THẺ GIÁO VIÊN ── */}
             <div className="in-the-tabs no-print">
                 <button
                     className={`in-the-tab-btn ${activeTab === 'lop' ? 'active' : ''}`}
@@ -416,6 +556,12 @@ export default function InTheBanTru() {
                     onClick={() => { setActiveTab('canhan'); setSearchParams({ mode: 'canhan' }); }}
                 >
                     <i className="fas fa-user"></i> 2. In Thẻ Cá Nhân
+                </button>
+                <button
+                    className={`in-the-tab-btn ${activeTab === 'giaovien' ? 'active' : ''}`}
+                    onClick={() => { setActiveTab('giaovien'); setSearchParams({ mode: 'giaovien' }); }}
+                >
+                    <i className="fas fa-chalkboard-teacher"></i> 3. In Thẻ Giáo Viên ({teachers.length})
                 </button>
             </div>
 
@@ -723,17 +869,168 @@ export default function InTheBanTru() {
                 </div>
             )}
 
+            {/* ── BẢNG TÙY CHỌN DÀNH CHO TAB 3: IN THẺ GIÁO VIÊN ── */}
+            {activeTab === 'giaovien' && (
+                <div className="in-the-control-card no-print">
+                    <div className="in-the-row" style={{ marginBottom: 14 }}>
+                        {/* Mặt In */}
+                        <div className="in-the-group">
+                            <span className="in-the-label"><i className="fas fa-layer-group"></i> Mặt In:</span>
+                            <div className="in-the-segment">
+                                <button
+                                    type="button"
+                                    className={`in-the-segment-btn ${cardSide === 'front' ? 'active' : ''}`}
+                                    onClick={() => setCardSide('front')}
+                                >
+                                    <i className="fas fa-id-badge"></i> Mặt Trước (Giáo viên)
+                                </button>
+                                <button
+                                    type="button"
+                                    className={`in-the-segment-btn ${cardSide === 'back' ? 'active' : ''}`}
+                                    onClick={() => setCardSide('back')}
+                                >
+                                    <i className="fas fa-shield-alt"></i> Mặt Sau (Nội quy - 1 trang)
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Phạm vi in GV */}
+                        <div className="in-the-group">
+                            <span className="in-the-label"><i className="fas fa-filter"></i> Phạm Vi:</span>
+                            <select
+                                className="in-the-select"
+                                value={gvFilterMode}
+                                onChange={(e) => setGvFilterMode(e.target.value)}
+                            >
+                                <option value="all">👨‍🏫 Tất cả Giáo viên ({teachers.length} GV)</option>
+                                <option value="has_photo">📸 Chỉ GV đã có ảnh thẻ ({teachers.filter((t) => Boolean(t.avatar_url)).length} GV)</option>
+                                <option value="single">👤 In lẻ 1 Giáo viên</option>
+                            </select>
+                        </div>
+
+                        {/* Tìm kiếm GV */}
+                        <div className="in-the-group" style={{ flex: 1, minWidth: 210 }}>
+                            <span className="in-the-label"><i className="fas fa-search"></i> Tìm GV:</span>
+                            <div className="in-the-search-wrap" style={{ flex: 1 }}>
+                                <i className="fas fa-search"></i>
+                                <input
+                                    type="text"
+                                    className="in-the-search-input"
+                                    placeholder="Gõ tên, chức vụ hoặc mã GV..."
+                                    value={gvSearch}
+                                    onChange={(e) => setGvSearch(e.target.value)}
+                                />
+                                {gvSearch && (
+                                    <button className="in-the-clear-btn" onClick={() => setGvSearch('')}>
+                                        <i className="fas fa-times"></i>
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+
+                        {gvFilterMode === 'single' && (
+                            <div className="in-the-group">
+                                <span className="in-the-label">Chọn GV:</span>
+                                <select
+                                    className="in-the-select"
+                                    style={{ maxWidth: 260 }}
+                                    value={currentSingleTeacher?.id || ''}
+                                    onChange={(e) => setSelectedGvId(e.target.value)}
+                                >
+                                    {filteredTeachers.map((t) => (
+                                        <option key={t.id} value={t.id}>
+                                            {t.id} - {t.ho_ten} ({t.chuc_vu})
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="in-the-row">
+                        {/* Kiểu In */}
+                        <div className="in-the-group">
+                            <span className="in-the-label"><i className="fas fa-sliders-h"></i> Kiểu In:</span>
+                            <div className="in-the-segment">
+                                <button
+                                    type="button"
+                                    className={`in-the-segment-btn ${printMode === 'a4' ? 'active' : ''}`}
+                                    onClick={() => setPrintMode('a4')}
+                                >
+                                    <i className="fas fa-file-alt"></i> Khổ A4 (8 thẻ/tờ)
+                                </button>
+                                <button
+                                    type="button"
+                                    className={`in-the-segment-btn ${printMode === 'phoi' ? 'active' : ''}`}
+                                    onClick={() => setPrintMode('phoi')}
+                                >
+                                    <i className="fas fa-id-card"></i> In thẻ rời (8.8 x 5.5 cm)
+                                </button>
+                            </div>
+                        </div>
+
+                        {printMode === 'a4' && (
+                            <div className="in-the-group">
+                                <span className="in-the-label"><i className="fas fa-arrows-alt-h"></i> Căn Lề In:</span>
+                                <div className="in-the-segment">
+                                    <button type="button" className={`in-the-segment-btn ${a4Scale === 1.0 ? 'active' : ''}`} onClick={() => setA4Scale(1.0)}>
+                                        Chuẩn 100%
+                                    </button>
+                                    <button type="button" className={`in-the-segment-btn ${a4Scale === 0.95 ? 'active' : ''}`} onClick={() => setA4Scale(0.95)}>
+                                        Lề rộng (95%)
+                                    </button>
+                                    <button type="button" className={`in-the-segment-btn ${a4Scale === 0.90 ? 'active' : ''}`} onClick={() => setA4Scale(0.90)}>
+                                        Cỡ nhỏ (90%)
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        <div
+                            className="in-the-counter-chip"
+                            style={{ background: '#eef2ff', color: '#3730a3', border: '1px solid #c7d2fe' }}
+                        >
+                            <i className="fas fa-chalkboard-teacher"></i>
+                            <span>
+                                {cardSide === 'back'
+                                    ? 'Mặt sau nội quy GV • ĐÚNG 1 TRANG DUY NHẤT'
+                                    : `${targetItems.length} giáo viên • ${printMode === 'a4' ? `${sheetChunks.length} tờ A4 (8 thẻ/tờ)` : `${targetItems.length} thẻ rời`}`
+                                }
+                            </span>
+                        </div>
+
+                        <button
+                            className="btn btn-primary"
+                            onClick={handlePrint}
+                            style={{
+                                fontWeight: 700,
+                                gap: 6,
+                                marginLeft: 'auto',
+                                background: cardSide === 'back'
+                                    ? 'linear-gradient(135deg, #d97706, #b45309)'
+                                    : 'linear-gradient(135deg, #3730a3, #1e1b4b)',
+                            }}
+                        >
+                            <i className="fas fa-print"></i> {cardSide === 'back'
+                                ? (printMode === 'a4' ? 'In Mặt Sau GV (1 Tờ A4)' : 'In 1 Thẻ Mặt Sau GV')
+                                : (printMode === 'a4' ? 'In / Lưu PDF Thẻ Giáo Viên' : 'In Thẻ Rời Giáo Viên')
+                            }
+                        </button>
+                    </div>
+                </div>
+            )}
+
             {/* ── KHU VỰC XEM TRƯỚC VÀ XUẤT IN ── */}
             {loading ? (
                 <div style={{ textAlign: 'center', padding: '60px', color: '#94a3b8' }}>
                     <i className="fas fa-circle-notch fa-spin fa-2x" style={{ color: '#0284c7', marginBottom: 12 }}></i>
-                    <p>Đang tải dữ liệu học sinh từ máy chủ...</p>
+                    <p>Đang tải dữ liệu thẻ bán trú từ máy chủ...</p>
                 </div>
-            ) : targetStudents.length === 0 ? (
+            ) : targetItems.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '60px', background: '#ffffff', borderRadius: 12, border: '1px solid #e2e8f0' }}>
                     <i className="fas fa-user-slash fa-3x" style={{ color: '#cbd5e1', marginBottom: 14 }}></i>
-                    <h4 style={{ color: '#475569' }}>Không tìm thấy học sinh nào</h4>
-                    <p style={{ color: '#94a3b8' }}>Vui lòng kiểm tra lại lớp học hoặc từ khóa tìm kiếm.</p>
+                    <h4 style={{ color: '#475569' }}>Không tìm thấy {activeTab === 'giaovien' ? 'giáo viên' : 'học sinh'} nào</h4>
+                    <p style={{ color: '#94a3b8' }}>Vui lòng kiểm tra lại bộ lọc hoặc từ khóa tìm kiếm.</p>
                 </div>
             ) : (
                 <div id="printSectionArea" className={`print-section-${printMode}`} style={{ '--a4-scale': a4Scale }}>
@@ -877,7 +1174,7 @@ export default function InTheBanTru() {
                                     <div className="a4-grid-flush">
                                         {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
                                             <div key={i} className="print-item-cell-flush">
-                                                <CardBack themeKey={currentBackThemeKey} namHoc={namHoc} />
+                                                <CardBack themeKey={currentBackThemeKey} isTeacher={activeTab === 'giaovien'} />
                                             </div>
                                         ))}
                                     </div>
@@ -891,7 +1188,7 @@ export default function InTheBanTru() {
                                         <i className="fas fa-shield-alt" style={{ color: '#d97706' }}></i> Xem trước Mặt Sau Thẻ (1 thẻ 8.8 x 5.5 cm &bull; {colorThemes[currentBackThemeKey]?.label})
                                     </span>
                                     <span className="phoi-meta-hint">
-                                        Nội quy chung giống nhau cho tất cả học sinh &bull; In trực tiếp phôi nhựa hoặc máy in thẻ
+                                        Nội quy chung giống nhau &bull; In trực tiếp phôi nhựa hoặc máy in thẻ
                                     </span>
                                 </div>
                                 <div className="phoi-cards-grid">
@@ -901,13 +1198,13 @@ export default function InTheBanTru() {
                                             <span className="phoi-tag-info">Nội quy bán trú &bull; {colorThemes[currentBackThemeKey]?.label}</span>
                                         </div>
                                         <div className="phoi-card-wrapper">
-                                            <CardBack themeKey={currentBackThemeKey} namHoc={namHoc} />
+                                            <CardBack themeKey={currentBackThemeKey} isTeacher={activeTab === 'giaovien'} />
                                         </div>
                                     </div>
                                 </div>
                             </div>
                         )
-                    ) : activeTab === 'canhan' && printMode === 'a4' ? (
+                    ) : ((activeTab === 'canhan') || (activeTab === 'giaovien' && gvFilterMode === 'single')) && printMode === 'a4' ? (
                         /* TRƯỜNG HỢP 2: IN CÁ NHÂN MẶT TRƯỚC TRÊN TỜ A4 CÓ VẠCH CẮT XÉN 8.8 x 5.5 cm */
                         <div className="a4-wrapper a4-single-card-wrapper">
                             <div className="a4-single-card-cut-zone">
@@ -922,7 +1219,11 @@ export default function InTheBanTru() {
                                     <span className="single-crop single-crop-br-h" />
                                     <span className="single-crop single-crop-br-v" />
 
-                                    <CardFront student={currentIndividualStudent} namHoc={namHoc} schoolName={schoolNameUpper} />
+                                    {activeTab === 'giaovien' ? (
+                                        <CardFrontGV teacher={currentSingleTeacher} namHoc={namHoc} schoolName={schoolNameUpper} />
+                                    ) : (
+                                        <CardFront student={currentIndividualStudent} namHoc={namHoc} schoolName={schoolNameUpper} />
+                                    )}
                                 </div>
                             </div>
                         </div>
@@ -971,10 +1272,14 @@ export default function InTheBanTru() {
 
                                         {/* Lưới 8 thẻ liền mạch chuẩn 88mm x 55mm */}
                                         <div className="a4-grid-flush">
-                                            {frontCells.map((hs, i) => (
+                                            {frontCells.map((item, i) => (
                                                 <div key={i} className="print-item-cell-flush">
-                                                    {hs ? (
-                                                        <CardFront student={hs} namHoc={namHoc} schoolName={schoolNameUpper} />
+                                                    {item ? (
+                                                        activeTab === 'giaovien' ? (
+                                                            <CardFrontGV teacher={item} namHoc={namHoc} schoolName={schoolNameUpper} />
+                                                        ) : (
+                                                            <CardFront student={item} namHoc={namHoc} schoolName={schoolNameUpper} />
+                                                        )
                                                     ) : (
                                                         <div className="empty-cell-placeholder" />
                                                     )}
@@ -990,7 +1295,7 @@ export default function InTheBanTru() {
                         <div className="phoi-print-container">
                             <div className="phoi-preview-meta-bar no-print">
                                 <span className="phoi-meta-title">
-                                    <i className="fas fa-check-circle" style={{ color: '#16a34a' }}></i> Xem trước danh sách in ({targetStudents.length} thẻ 8.8 x 5.5 cm)
+                                    <i className="fas fa-check-circle" style={{ color: '#16a34a' }}></i> Xem trước danh sách in ({targetItems.length} thẻ 8.8 x 5.5 cm)
                                 </span>
                                 <span className="phoi-meta-hint">
                                     Kích thước chuẩn: 8.8 x 5.5 cm (88 x 55 mm) &bull; Tăng đồng bộ dài 8.8 cm & rộng 5.5 cm &bull; Mỗi thẻ in trên 1 trang riêng biệt
@@ -998,14 +1303,22 @@ export default function InTheBanTru() {
                             </div>
 
                             <div className="phoi-cards-grid">
-                                {targetStudents.map((hs, idx) => (
-                                    <div key={hs.id || idx} className="phoi-card-page">
+                                {targetItems.map((item, idx) => (
+                                    <div key={item.id || idx} className="phoi-card-page">
                                         <div className="phoi-card-item-tag no-print">
                                             <span className="phoi-tag-num">#{idx + 1}</span>
-                                            <span className="phoi-tag-info">{getCardId(hs)} &bull; {hs.name} ({hs.lop})</span>
+                                            <span className="phoi-tag-info">
+                                                {activeTab === 'giaovien'
+                                                    ? `${item.id} • ${item.name} (${item.chuc_vu})`
+                                                    : `${getCardId(item)} • ${item.name} (${item.lop})`}
+                                            </span>
                                         </div>
                                         <div className="phoi-card-wrapper">
-                                            <CardFront student={hs} namHoc={namHoc} schoolName={schoolNameUpper} />
+                                            {activeTab === 'giaovien' ? (
+                                                <CardFrontGV teacher={item} namHoc={namHoc} schoolName={schoolNameUpper} />
+                                            ) : (
+                                                <CardFront student={item} namHoc={namHoc} schoolName={schoolNameUpper} />
+                                            )}
                                         </div>
                                     </div>
                                 ))}

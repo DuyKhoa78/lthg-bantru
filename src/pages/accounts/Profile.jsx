@@ -1,16 +1,23 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { useAlert } from '../../hooks/useAlert.jsx';
 import { Link } from 'react-router-dom';
 import api from '../../services/api';
+import { resolveSchoolInfo } from '../../utils/schoolInfo';
+import { CardFrontGV, CardBack } from '../quanli/InTheBanTru';
+import '../quanli/InTheBanTru.css';
 import '../../styles/admin.css';
 import './Profile.css';
 
 export default function Profile() {
-  const { user } = useAuth();
+  const { user, systemStatus } = useAuth();
   const { showAlert, AlertUI } = useAlert();
+  const schoolNameUpper = useMemo(() => resolveSchoolInfo(systemStatus).tenTruongUpper, [systemStatus]);
   const [tab, setTab] = useState('info');
   const [form, setForm] = useState({ fullname: '', position: '', email: '' });
+  const [myCard, setMyCard] = useState(null);
+  const [myCardNamHoc, setMyCardNamHoc] = useState('2026-2027');
+  const [cardSide, setCardSide] = useState('front');
   const [pwForm, setPwForm] = useState({ old: '', new1: '', new2: '', otp: '', stage: 'input', showOld: false, showNew: false, showConfirm: false });
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -25,12 +32,24 @@ export default function Profile() {
         setForm({ fullname: u.fullname || '', position: u.position || '', email: u.email || '' });
       }
     }).catch(console.error);
+
+    api.get('/api/the-ban-tru/cua-toi').then((res) => {
+      if (res.data?.ok && res.data.teacher) {
+        setMyCard(res.data.teacher);
+        if (res.data.nam_hoc) setMyCardNamHoc(res.data.nam_hoc);
+      }
+    }).catch(() => {});
   }, []);
+
+  const isTeacherOnly = Boolean(user && user.role === 'giao_vien' && !user.is_superuser);
 
   const handleSave = async () => {
     setSaving(true);
     try {
-      await api.post('/api/profile/save/', form);
+      const payload = isTeacherOnly
+        ? { email: form.email, position: form.position }
+        : form;
+      await api.post('/api/profile/update/', payload);
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
     } catch (err) {
@@ -89,7 +108,7 @@ export default function Profile() {
   };
 
   const roleLabel = {
-    admin: 'Quản trị viên', hoc_vu: 'Học vụ', quan_ly: 'Quản lý', ke_toan: 'Kế toán',
+    admin: 'Quản trị viên', hoc_vu: 'Học vụ', quan_ly: 'Quản lý', ke_toan: 'Kế toán', giao_vien: 'Giáo viên',
   };
 
   return (
@@ -129,9 +148,93 @@ export default function Profile() {
 
           {tab === 'info' && (
             <div className="profile-tab-body">
+              {myCard && (
+                <div
+                  style={{
+                    background: 'linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%)',
+                    border: '1.5px solid #c7d2fe',
+                    borderRadius: 14,
+                    padding: '16px 18px',
+                    marginBottom: 22,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+                    <div>
+                      <div style={{ fontWeight: 800, color: '#1e1b4b', fontSize: '0.98rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <i className="fas fa-id-card" style={{ color: '#4338ca' }}></i>
+                        Thẻ Bán Trú Giáo Viên / Nhân Viên
+                      </div>
+                      <div style={{ fontSize: '0.8rem', color: '#475569', marginTop: 2 }}>
+                        Đưa mã QR trên thẻ cho Quản lý / Admin quét để điểm danh trực bán trú.
+                      </div>
+                    </div>
+                    <div style={{ display: 'inline-flex', background: '#fff', border: '1px solid #cbd5e1', borderRadius: 8, padding: 3, gap: 4 }}>
+                      <button
+                        type="button"
+                        onClick={() => setCardSide('front')}
+                        style={{
+                          border: 'none',
+                          borderRadius: 6,
+                          padding: '5px 10px',
+                          fontSize: '0.78rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          background: cardSide === 'front' ? '#3730a3' : 'transparent',
+                          color: cardSide === 'front' ? '#fff' : '#475569',
+                        }}
+                      >
+                        Mặt trước
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCardSide('back')}
+                        style={{
+                          border: 'none',
+                          borderRadius: 6,
+                          padding: '5px 10px',
+                          fontSize: '0.78rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          background: cardSide === 'back' ? '#3730a3' : 'transparent',
+                          color: cardSide === 'back' ? '#fff' : '#475569',
+                        }}
+                      >
+                        Mặt sau
+                      </button>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'center', overflowX: 'auto', padding: '20px 16px' }}>
+                    <div style={{ transform: 'scale(1.1)', transformOrigin: 'center center' }}>
+                      {cardSide === 'front' ? (
+                        <CardFrontGV teacher={myCard} namHoc={myCardNamHoc} schoolName={schoolNameUpper} />
+                      ) : (
+                        <CardBack themeKey="gv" isTeacher={true} />
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div className="form-group">
-                <label className="form-label">Họ và tên</label>
-                <input className="form-control" value={form.fullname} onChange={(e) => setForm({ ...form, fullname: e.target.value })} />
+                <label className="form-label">
+                  Họ và tên{' '}
+                  {isTeacherOnly && (
+                    <span style={{ fontSize: '0.75rem', fontWeight: 500, color: '#64748b' }}>
+                      (Không thể tự chỉnh sửa)
+                    </span>
+                  )}
+                </label>
+                <input
+                  className="form-control"
+                  value={form.fullname}
+                  disabled={isTeacherOnly}
+                  readOnly={isTeacherOnly}
+                  style={isTeacherOnly ? { background: '#f8fafc', color: '#64748b', cursor: 'not-allowed' } : undefined}
+                  onChange={(e) => {
+                    if (!isTeacherOnly) setForm({ ...form, fullname: e.target.value });
+                  }}
+                />
               </div>
               <div className="form-row">
                 <div className="form-group">
