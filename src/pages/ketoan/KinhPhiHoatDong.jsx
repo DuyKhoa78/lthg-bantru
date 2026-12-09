@@ -56,7 +56,7 @@ const activityFullLabel = (value) =>
   value === 'bong_ban'
     ? 'Câu lạc bộ Bóng bàn'
     : value === 'ai'
-    ? 'Tổ chức học AI'
+    ? 'Chương trình Trí tuệ nhân tạo (AI)'
     : 'Tiếng Anh người nước ngoài';
 const activityIcon = (value) =>
   value === 'bong_ban' ? 'fa-table-tennis' : value === 'ai' ? 'fa-robot' : 'fa-language';
@@ -2391,7 +2391,7 @@ export default function KinhPhiHoatDong() {
       sheetData?.ky?.loai_hoat_dong ||
       (titleUpper.includes('TIẾNG ANH')
         ? 'tieng_anh'
-        : titleUpper.includes('HỌC AI') || titleUpper.includes('QUẢN LÝ AI') || titleUpper.includes('CÂU LẠC BỘ AI') || titleUpper.includes('CLB AI')
+        : titleUpper.includes('TRÍ TUỆ NHÂN TẠO') || titleUpper.includes('(AI)') || titleUpper.includes('HỌC AI') || titleUpper.includes('QUẢN LÝ AI') || titleUpper.includes('CÂU LẠC BỘ AI') || titleUpper.includes('CLB AI')
         ? 'ai'
         : 'bong_ban');
     const actName = act === 'tieng_anh' ? 'TIẾNG ANH' : act === 'ai' ? 'AI' : 'CLB BÓNG BÀN';
@@ -3701,7 +3701,7 @@ export default function KinhPhiHoatDong() {
                 >
                   <option value="bong_ban">Câu lạc bộ Bóng bàn</option>
                   <option value="tieng_anh">Tiếng Anh người nước ngoài</option>
-                  <option value="ai">Tổ chức học AI</option>
+                  <option value="ai">Chương trình Trí tuệ nhân tạo (AI)</option>
                 </select>
               </label>
 
