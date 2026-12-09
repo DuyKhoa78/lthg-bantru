@@ -2269,12 +2269,16 @@ export default function KinhPhiHoatDong() {
       ? members
           .map((r, index) => {
             const hs = Number(r.he_so) || 0;
-            const heSoCell =
-              hs > 0
-                ? hs.toFixed(1)
-                : isGvcnRecipientRow(r)
-                ? escapeHtml(String(r.ma_nhan_su || '').trim())
-                : '';
+            const heSoCell = hs > 0 ? hs.toFixed(1) : '';
+            const gvcnClass = String(r.ma_nhan_su || '').trim();
+            const rawNote = String(r.ghi_chu || '').trim();
+            const ghiChuCell = isGvcnRecipientRow(r)
+              ? escapeHtml(
+                  gvcnClass && rawNote && !rawNote.includes(gvcnClass)
+                    ? `${gvcnClass} - ${rawNote}`
+                    : gvcnClass || rawNote
+                )
+              : escapeHtml(rawNote);
             return `<tr>
               <td class="c">${index + 1}</td>
               <td class="l">${escapeHtml(r.ho_ten)}</td>
@@ -2282,10 +2286,11 @@ export default function KinhPhiHoatDong() {
               <td class="c">${heSoCell}</td>
               <td class="r">${numFmt(r.so_tien)}</td>
               <td class="c">${escapeHtml(r.so_tai_khoan || '')}</td>
+              <td class="c">${ghiChuCell}</td>
             </tr>`;
           })
           .join('')
-      : `<tr><td colspan="6" class="c" style="padding:14px;">Chưa có danh sách người nhận</td></tr>`;
+      : `<tr><td colspan="7" class="c" style="padding:14px;">Chưa có danh sách người nhận</td></tr>`;
 
     return `
       <div class="kphd-pay-doc${isCompact ? ' compact' : ''}">
@@ -2337,12 +2342,13 @@ export default function KinhPhiHoatDong() {
         <table class="pay-tbl">
           <thead>
             <tr>
-              <th style="width:38px;">STT</th>
+              <th style="width:36px;">STT</th>
               <th>HỌ VÀ TÊN</th>
               <th>NHIỆM VỤ</th>
-              <th style="width:68px;">HỆ SỐ</th>
-              <th style="width:105px;">SỐ TIỀN</th>
-              <th style="width:125px;">TÀI KHOẢN</th>
+              <th style="width:62px;">HỆ SỐ</th>
+              <th style="width:100px;">SỐ TIỀN</th>
+              <th style="width:120px;">TÀI KHOẢN</th>
+              <th style="width:76px;">GHI CHÚ</th>
             </tr>
           </thead>
           <tbody>
@@ -2353,6 +2359,7 @@ export default function KinhPhiHoatDong() {
               <td></td>
               <td class="c">${totalHeSo > 0 ? totalHeSo.toFixed(2) : ''}</td>
               <td class="r">${numFmt(totalAmount)}</td>
+              <td></td>
               <td></td>
             </tr>
           </tbody>
