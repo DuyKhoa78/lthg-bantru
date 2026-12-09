@@ -96,7 +96,8 @@ export default function TeacherQRScannerModal({
     const [zoomLimits, setZoomLimits] = useState({ min: 1, max: 3, step: 0.1 });
     const [focusRing, setFocusRing] = useState(null);
     const [cameras, setCameras] = useState([]);
-    const [activeCamIndex, setActiveCamIndex] = useState(-1);
+    const [manualCamIndex, setManualCamIndex] = useState(-1); // -1 = tự chọn camera sau tốt nhất
+    const currentCamIdxRef = useRef(-1);
     const [currentCamLabel, setCurrentCamLabel] = useState('');
 
     const [showManualInput, setShowManualInput] = useState(false);
@@ -189,43 +190,32 @@ export default function TeacherQRScannerModal({
 
                 let targetCam = null;
                 if (availableCameras.length > 0) {
-                    if (activeCamIndex >= 0 && activeCamIndex < availableCameras.length) {
-                        targetCam = availableCameras[activeCamIndex];
+                    if (manualCamIndex >= 0 && manualCamIndex < availableCameras.length) {
+                        targetCam = availableCameras[manualCamIndex];
+                        currentCamIdxRef.current = manualCamIndex;
                     } else {
                         targetCam = selectBestBackCamera(availableCameras);
                         if (targetCam) {
-                            const idx = availableCameras.findIndex((c) => c.id === targetCam.id);
-                            if (idx >= 0) setActiveCamIndex(idx);
+                            currentCamIdxRef.current = availableCameras.findIndex((c) => c.id === targetCam.id);
                         }
                     }
                 }
 
                 // Độ nhạy cao: 25 fps, HD 720p, vùng quét rộng 82%, Native BarcodeDetector
-                const highSensConfig = {
+                // LƯU Ý: Trong html5-qrcode, nếu truyền videoConstraints thì thư viện sẽ bỏ qua tham số camera đầu tiên,
+                // nên phải gộp deviceId / facingMode trực tiếp vào videoConstraints!
+                const baseQrBox = (viewfinderWidth, viewfinderHeight) => {
+                    const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
+                    const boxSize = Math.floor(minEdge * 0.82);
+                    const safeEdge = Math.max(100, Math.min(boxSize, minEdge - 12));
+                    return { width: safeEdge, height: safeEdge };
+                };
+                const makeConfig = (hdConstraints = null) => ({
                     fps: 25,
-                    qrbox: (viewfinderWidth, viewfinderHeight) => {
-                        const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
-                        const boxSize = Math.floor(minEdge * 0.82);
-                        const safeEdge = Math.max(100, Math.min(boxSize, minEdge - 12));
-                        return { width: safeEdge, height: safeEdge };
-                    },
-                    videoConstraints: {
-                        width: { ideal: 1280 },
-                        height: { ideal: 720 },
-                    },
+                    qrbox: baseQrBox,
                     disableFlip: false,
-                };
-
-                const basicConfig = {
-                    fps: 20,
-                    qrbox: (viewfinderWidth, viewfinderHeight) => {
-                        const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
-                        const boxSize = Math.floor(minEdge * 0.82);
-                        const safeEdge = Math.max(100, Math.min(boxSize, minEdge - 12));
-                        return { width: safeEdge, height: safeEdge };
-                    },
-                    disableFlip: false,
-                };
+                    ...(hdConstraints ? { videoConstraints: hdConstraints } : {}),
+                });
 
                 const onScanSuccess = (decodedText) => {
                     if (currentSession === sessionIdRef.current && handlerRef.current) {
@@ -235,18 +225,38 @@ export default function TeacherQRScannerModal({
                 const onScanError = () => {};
 
                 let started = false;
-                const preferredCam = (activeCamIndex >= 0 && availableCameras[activeCamIndex]?.id)
-                    ? availableCameras[activeCamIndex]
+                const preferredCam = (manualCamIndex >= 0 && availableCameras[manualCamIndex]?.id)
+                    ? availableCameras[manualCamIndex]
                     : targetCam;
 
                 const attempts = [];
                 if (preferredCam && preferredCam.id) {
-                    attempts.push({ cam: preferredCam.id, cfg: highSensConfig, label: preferredCam.label || 'Camera sau' });
-                    attempts.push({ cam: preferredCam.id, cfg: basicConfig, label: preferredCam.label || 'Camera sau' });
+                    attempts.push({
+                        cam: preferredCam.id,
+                        cfg: makeConfig({ deviceId: { exact: preferredCam.id }, width: { ideal: 1280 }, height: { ideal: 720 } }),
+                        label: preferredCam.label || 'Camera sau',
+                    });
+                    attempts.push({
+                        cam: preferredCam.id,
+                        cfg: makeConfig(null),
+                        label: preferredCam.label || 'Camera sau',
+                    });
                 }
-                attempts.push({ cam: { facingMode: 'environment' }, cfg: highSensConfig, label: 'Camera sau' });
-                attempts.push({ cam: { facingMode: 'environment' }, cfg: basicConfig, label: 'Camera sau' });
-                attempts.push({ cam: {}, cfg: basicConfig, label: 'Camera' });
+                attempts.push({
+                    cam: { facingMode: 'environment' },
+                    cfg: makeConfig({ facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }),
+                    label: 'Camera sau',
+                });
+                attempts.push({
+                    cam: { facingMode: 'environment' },
+                    cfg: makeConfig(null),
+                    label: 'Camera sau',
+                });
+                attempts.push({
+                    cam: {},
+                    cfg: makeConfig(null),
+                    label: 'Camera',
+                });
 
                 for (const att of attempts) {
                     if (currentSession !== sessionIdRef.current) return;
@@ -344,11 +354,12 @@ export default function TeacherQRScannerModal({
             html5QrCodeRef.current = null;
             setScannerActive(false);
         };
-    }, [isOpen, activeCamIndex]);
+    }, [isOpen, manualCamIndex]);
 
     const handleSwitchCamera = () => {
         if (cameras.length <= 1) return;
-        setActiveCamIndex((prev) => (prev + 1) % cameras.length);
+        const baseIdx = currentCamIdxRef.current >= 0 ? currentCamIdxRef.current : 0;
+        setManualCamIndex((baseIdx + 1) % cameras.length);
     };
 
     const toggleTorch = async () => {

@@ -393,21 +393,21 @@ export default function QRScannerModal({
                     }
                 }
 
-                // 2. Cấu hình máy quét độ nhạy cao: chỉ QR_CODE, fps 25, HD 720p, vùng quét 82%
-                const config = {
-                    fps: 25,
-                    qrbox: (viewfinderWidth, viewfinderHeight) => {
-                        const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
-                        const boxSize = Math.floor(minEdge * 0.82);
-                        const safeEdge = Math.max(100, Math.min(boxSize, minEdge - 12));
-                        return { width: safeEdge, height: safeEdge };
-                    },
-                    videoConstraints: {
-                        width: { ideal: 1280 },
-                        height: { ideal: 720 },
-                    },
-                    disableFlip: false,
+                // 2. Cấu hình máy quét độ nhạy cao: chỉ QR_CODE, fps 25, vùng quét 82%
+                // LƯU Ý: Trong html5-qrcode, nếu truyền videoConstraints thì thư viện sẽ BỎ QUA tham số cameraId đầu tiên,
+                // nên phải gộp deviceId/facingMode trực tiếp vào videoConstraints cho từng lần thử!
+                const baseQrBox = (viewfinderWidth, viewfinderHeight) => {
+                    const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
+                    const boxSize = Math.floor(minEdge * 0.82);
+                    const safeEdge = Math.max(100, Math.min(boxSize, minEdge - 12));
+                    return { width: safeEdge, height: safeEdge };
                 };
+                const makeConfig = (hdConstraints = null) => ({
+                    fps: 25,
+                    qrbox: baseQrBox,
+                    disableFlip: false,
+                    ...(hdConstraints ? { videoConstraints: hdConstraints } : {}),
+                });
 
                 const onScanSuccess = (decodedText) => {
                     if (currentSession === sessionIdRef.current && handleScanRef.current) {
@@ -418,42 +418,54 @@ export default function QRScannerModal({
                     // Frame không có mã QR
                 };
 
-                // Khởi động camera: Ưu tiên tuyệt đối camera sau trên điện thoại (không dùng webcam máy tính hoặc camera trước)
+                // Khởi động camera: Ưu tiên tuyệt đối camera sau trên điện thoại
                 let started = false;
 
-                // 1. Thử camera sau tốt nhất hoặc camera người dùng chọn
+                // 1. Thử camera sau tốt nhất hoặc camera người dùng chọn (kèm HD 720p đúng deviceId)
                 const preferredCam = (activeCamIndex >= 0 && availableCameras[activeCamIndex]?.id)
                     ? availableCameras[activeCamIndex]
                     : targetCam;
 
                 if (preferredCam && preferredCam.id) {
-                    try {
-                        await qrScannerInstance.start(
-                            preferredCam.id,
-                            config,
-                            onScanSuccess,
-                            onScanError
-                        );
-                        started = true;
-                        setCurrentCamLabel(preferredCam.label || 'Camera sau');
-                    } catch (exactErr) {
-                        if (import.meta.env.DEV) console.warn('Start camera by device ID failed:', exactErr);
+                    for (const cfg of [
+                        makeConfig({ deviceId: { exact: preferredCam.id }, width: { ideal: 1280 }, height: { ideal: 720 } }),
+                        makeConfig(null),
+                    ]) {
+                        try {
+                            await qrScannerInstance.start(
+                                preferredCam.id,
+                                cfg,
+                                onScanSuccess,
+                                onScanError
+                            );
+                            started = true;
+                            setCurrentCamLabel(preferredCam.label || 'Camera sau');
+                            break;
+                        } catch (exactErr) {
+                            if (import.meta.env.DEV) console.warn('Start camera by device ID failed:', exactErr);
+                        }
                     }
                 }
 
                 // 2. Fallback sang facingMode environment (chuẩn iOS Safari & Android)
                 if (!started) {
-                    try {
-                        await qrScannerInstance.start(
-                            { facingMode: 'environment' },
-                            config,
-                            onScanSuccess,
-                            onScanError
-                        );
-                        started = true;
-                        setCurrentCamLabel('Camera sau (Điện thoại)');
-                    } catch (envErr) {
-                        if (import.meta.env.DEV) console.warn('facingMode environment failed:', envErr);
+                    for (const cfg of [
+                        makeConfig({ facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }),
+                        makeConfig(null),
+                    ]) {
+                        try {
+                            await qrScannerInstance.start(
+                                { facingMode: 'environment' },
+                                cfg,
+                                onScanSuccess,
+                                onScanError
+                            );
+                            started = true;
+                            setCurrentCamLabel('Camera sau (Điện thoại)');
+                            break;
+                        } catch (envErr) {
+                            if (import.meta.env.DEV) console.warn('facingMode environment failed:', envErr);
+                        }
                     }
                 }
 
@@ -462,7 +474,7 @@ export default function QRScannerModal({
                     try {
                         await qrScannerInstance.start(
                             {},
-                            config,
+                            makeConfig(null),
                             onScanSuccess,
                             onScanError
                         );
