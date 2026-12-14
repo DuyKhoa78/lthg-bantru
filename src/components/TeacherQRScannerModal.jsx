@@ -49,6 +49,10 @@ function playChime(type = 'success') {
     }
 }
 
+const isMobileDevice =
+    typeof navigator !== 'undefined' &&
+    /Android|iPhone|iPad|iPod|webOS|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+
 function selectBestBackCamera(cameras) {
     if (!Array.isArray(cameras) || cameras.length === 0) return null;
     let bestCam = null;
@@ -85,6 +89,7 @@ export default function TeacherQRScannerModal({
     const fileInputRef = useRef(null);
     const lastScanRef = useRef({ key: '', ts: 0 });
     const handlerRef = useRef(null);
+    const currentCamIdxRef = useRef(-1);
 
     const [scannerActive, setScannerActive] = useState(false);
     const [cameraError, setCameraError] = useState(null);
@@ -96,15 +101,14 @@ export default function TeacherQRScannerModal({
     const [zoomLimits, setZoomLimits] = useState({ min: 1, max: 3, step: 0.1 });
     const [focusRing, setFocusRing] = useState(null);
     const [cameras, setCameras] = useState([]);
-    const [manualCamIndex, setManualCamIndex] = useState(-1); // -1 = tự chọn camera sau tốt nhất
-    const currentCamIdxRef = useRef(-1);
+    const [manualCamIndex, setManualCamIndex] = useState(-1);
     const [currentCamLabel, setCurrentCamLabel] = useState('');
 
     const [showManualInput, setShowManualInput] = useState(false);
     const [manualText, setManualText] = useState('');
     const [isScanningFile, setIsScanningFile] = useState(false);
     const [feedback, setFeedback] = useState(null);
-    const [history, setHistory] = useState([]);
+    const [scanCount, setScanCount] = useState(0);
 
     const triggerFlash = useCallback((type) => {
         setBoxFlash(type === 'success' ? 'success' : 'warning');
@@ -133,9 +137,8 @@ export default function TeacherQRScannerModal({
         }
 
         const timeStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        const item = { ...result, time: timeStr, code: clean };
-        setFeedback(item);
-        setHistory((prev) => [item, ...prev].slice(0, 8));
+        setFeedback({ ...result, time: timeStr });
+        setScanCount((c) => c + 1);
     }, [targetCa, onScanTeacherQr, triggerFlash]);
 
     useEffect(() => {
@@ -166,7 +169,8 @@ export default function TeacherQRScannerModal({
         setFeedback(null);
         setZoomLevel(1);
 
-        const qrCodeId = 'zalo-gv-qr-viewport';
+        // Dùng đúng ID #zalo-qr-viewport của QRScannerModal.css để viewport & <video> full màn hình 100%
+        const qrCodeId = 'zalo-qr-viewport';
 
         async function initCamera() {
             try {
@@ -201,9 +205,6 @@ export default function TeacherQRScannerModal({
                     }
                 }
 
-                // Độ nhạy cao: 25 fps, HD 720p, vùng quét rộng 82%, Native BarcodeDetector
-                // LƯU Ý: Trong html5-qrcode, nếu truyền videoConstraints thì thư viện sẽ bỏ qua tham số camera đầu tiên,
-                // nên phải gộp deviceId / facingMode trực tiếp vào videoConstraints!
                 const baseQrBox = (viewfinderWidth, viewfinderHeight) => {
                     const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
                     const boxSize = Math.floor(minEdge * 0.82);
@@ -281,7 +282,6 @@ export default function TeacherQRScannerModal({
 
                 setScannerActive(true);
 
-                // Kích hoạt Continuous Autofocus + Exposure + Flash/Zoom capabilities
                 try {
                     const caps = qrScannerInstance.getRunningTrackCapabilities();
                     const advancedConstraints = [];
@@ -307,7 +307,6 @@ export default function TeacherQRScannerModal({
                         const maxZ = Math.min(caps.zoom.max || 3, 4);
                         setHasZoom(true);
                         setZoomLimits({ min: minZ, max: maxZ, step: caps.zoom.step || 0.1 });
-                        // Tự zoom nhẹ 1.3x nếu camera hỗ trợ để bắt mã QR nhỏ trên thẻ nhanh hơn
                         if (minZ <= 1.3 && maxZ >= 1.5) {
                             advancedConstraints.push({ zoom: 1.3 });
                             setZoomLevel(1.3);
@@ -322,7 +321,7 @@ export default function TeacherQRScannerModal({
                         try {
                             await qrScannerInstance.applyVideoConstraints({ advanced: advancedConstraints });
                         } catch {
-                            // ignore unsupported advanced constraints
+                            // ignore
                         }
                     }
                 } catch {
@@ -330,7 +329,7 @@ export default function TeacherQRScannerModal({
                 }
             } catch (err) {
                 if (currentSession !== sessionIdRef.current) return;
-                setCameraError(err?.message || 'Không thể mở camera. Bạn có thể bấm nút Nhập mã hoặc Quét ảnh bên dưới.');
+                setCameraError(err?.message || 'Không thể mở camera. Bạn có thể bấm Nhập mã tay hoặc Quét từ ảnh.');
             }
         }
 
@@ -376,15 +375,18 @@ export default function TeacherQRScannerModal({
         }
     };
 
-    const handleZoomChange = async (newZoom) => {
+    const toggleZoom = async () => {
         if (!html5QrCodeRef.current || !hasZoom) return;
+        const steps = [1.0, 1.3, 1.6, 2.0].filter((z) => z >= zoomLimits.min && z <= zoomLimits.max);
+        if (steps.length === 0) return;
+        const curIdx = steps.findIndex((z) => Math.abs(z - zoomLevel) < 0.15);
+        const nextZoom = steps[(curIdx + 1) % steps.length];
         try {
-            const clamped = Math.min(Math.max(newZoom, zoomLimits.min), zoomLimits.max);
             await html5QrCodeRef.current.applyVideoConstraints({
-                zoom: clamped,
-                advanced: [{ zoom: clamped }],
+                zoom: nextZoom,
+                advanced: [{ zoom: nextZoom }],
             });
-            setZoomLevel(clamped);
+            setZoomLevel(nextZoom);
         } catch {
             // ignore
         }
@@ -447,272 +449,245 @@ export default function TeacherQRScannerModal({
     if (!isOpen) return null;
 
     return (
-        <div className="zalo-qr-overlay">
-            <div className="zalo-qr-container">
-                {/* ─── TOP BAR ─── */}
-                <div className="zalo-qr-header">
-                    <button type="button" className="zalo-qr-close" onClick={onClose} title="Đóng máy quét">
-                        <i className="fas fa-arrow-left"></i>
-                    </button>
-                    <div className="zalo-qr-title-wrap">
-                        <div className="zalo-qr-title">Quét QR Điểm Danh GV</div>
-                        <div className="zalo-qr-subtitle">
-                            {dateLabel} {currentCamLabel ? `• ${currentCamLabel}` : ''}
-                        </div>
-                    </div>
-                    {cameras.length > 1 ? (
-                        <button type="button" className="zalo-qr-icon-btn" onClick={handleSwitchCamera} title="Đổi camera">
-                            <i className="fas fa-sync-alt"></i>
-                        </button>
-                    ) : (
-                        <div style={{ width: 38 }} />
-                    )}
-                </div>
+        <div className="zalo-scanner-fullscreen" onClick={handleTapToFocus}>
+            <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                style={{ display: 'none' }}
+                onChange={handleFileScan}
+            />
 
-                {/* ─── THANH CHỌN CA ĂN / CA NGỦ (BẮT BUỘC RÕ RÀNG TRÊN ĐIỆN THOẠI) ─── */}
+            {/* 1. Camera Viewport Fullscreen (dùng đúng ID #zalo-qr-viewport của QRScannerModal.css) */}
+            <div id="zalo-qr-viewport" />
+
+            {/* Hiệu ứng vòng tròn lấy nét khi chạm */}
+            {focusRing && (
                 <div
-                    style={{
-                        position: 'absolute',
-                        top: 64,
-                        left: 12,
-                        right: 12,
-                        zIndex: 25,
-                        display: 'flex',
-                        justifyContent: 'center',
-                    }}
-                >
-                    <div
-                        style={{
-                            display: 'inline-grid',
-                            gridTemplateColumns: '1fr 1fr',
-                            gap: 6,
-                            background: 'rgba(15, 23, 42, 0.82)',
-                            backdropFilter: 'blur(8px)',
-                            padding: 4,
-                            borderRadius: 12,
-                            border: '1px solid rgba(255,255,255,0.18)',
-                            width: '100%',
-                            maxWidth: 320,
-                        }}
-                    >
-                        {[
-                            { key: '0', label: 'Ca Ăn', icon: 'fa-utensils', activeBg: '#ea580c' },
-                            { key: '1', label: 'Ca Ngủ', icon: 'fa-bed', activeBg: '#4338ca' },
-                        ].map((opt) => {
-                            const active = targetCa === opt.key;
-                            return (
-                                <button
-                                    key={opt.key}
-                                    type="button"
-                                    onClick={() => {
-                                        if (onChangeTargetCa) onChangeTargetCa(opt.key);
-                                        setFeedback(null);
-                                    }}
-                                    style={{
-                                        border: 'none',
-                                        borderRadius: 9,
-                                        padding: '8px 12px',
-                                        fontWeight: 800,
-                                        fontSize: '0.88rem',
-                                        cursor: 'pointer',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        gap: 7,
-                                        background: active ? opt.activeBg : 'transparent',
-                                        color: active ? '#ffffff' : 'rgba(255,255,255,0.75)',
-                                        boxShadow: active ? '0 2px 8px rgba(0,0,0,0.35)' : 'none',
-                                        transition: 'all 0.15s ease',
-                                    }}
-                                >
-                                    <i className={`fas ${opt.icon}`}></i>
-                                    <span>{opt.label}</span>
-                                </button>
-                            );
-                        })}
-                    </div>
+                    className="zalo-focus-ring"
+                    style={{ left: `${focusRing.x}px`, top: `${focusRing.y}px` }}
+                />
+            )}
+
+            {/* 2. Top Header Bar (chuẩn Zalo giống quét HS) */}
+            <div className="zalo-top-bar" onClick={(e) => e.stopPropagation()}>
+                <button type="button" className="zalo-btn-icon" onClick={onClose} title="Đóng máy quét">
+                    ✕
+                </button>
+                <div className="zalo-title-group">
+                    <span className="zalo-room-pill">📅 {dateLabel || 'Hôm nay'}</span>
+                    <span className="zalo-header-title">Quét QR Điểm Danh GV</span>
                 </div>
-
-                {/* ─── CAMERA VIEWPORT FULLSCREEN ─── */}
-                <div className="zalo-qr-stage" onClick={handleTapToFocus}>
-                    <div id="zalo-gv-qr-viewport" className="zalo-qr-viewport" />
-
-                    {/* Khung ngắm QR & tia laser */}
-                    {scannerActive && (
-                        <div className={`zalo-scan-box${boxFlash ? ` flash-${boxFlash}` : ''}`}>
-                            <span className="zalo-corner tl" />
-                            <span className="zalo-corner tr" />
-                            <span className="zalo-corner bl" />
-                            <span className="zalo-corner br" />
-                            <div className="zalo-scan-line" />
-                        </div>
+                <div className="zalo-header-right-btns">
+                    {cameras.length > 1 && (
+                        <button type="button" className="zalo-btn-icon" onClick={handleSwitchCamera} title="Đổi camera">
+                            🔄
+                        </button>
                     )}
-
-                    {/* Vòng lấy nét khi chạm */}
-                    {focusRing && (
-                        <div
-                            className="zalo-focus-ring"
-                            style={{ left: focusRing.x - 28, top: focusRing.y - 28 }}
-                        />
-                    )}
-
-                    {/* Lỗi Camera */}
-                    {cameraError && (
-                        <div className="zalo-camera-error">
-                            <i className="fas fa-video-slash fa-2x"></i>
-                            <p>{cameraError}</p>
-                            <button
-                                type="button"
-                                className="btn btn-primary"
-                                onClick={() => setShowManualInput(true)}
-                                style={{ marginTop: 8 }}
-                            >
-                                <i className="fas fa-keyboard"></i> Nhập mã GV thủ công
-                            </button>
-                        </div>
-                    )}
-
-                    {/* Thông báo kết quả quét nổi trên màn hình */}
-                    {feedback && (
-                        <div
-                            style={{
-                                position: 'absolute',
-                                bottom: hasZoom ? 148 : 112,
-                                left: 14,
-                                right: 14,
-                                zIndex: 30,
-                                padding: '11px 14px',
-                                borderRadius: 12,
-                                fontSize: '0.88rem',
-                                fontWeight: 700,
-                                boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
-                                background:
-                                    feedback.type === 'success'
-                                        ? 'rgba(22, 163, 74, 0.95)'
-                                        : feedback.type === 'info'
-                                            ? 'rgba(37, 99, 235, 0.95)'
-                                            : feedback.type === 'warning'
-                                                ? 'rgba(217, 119, 6, 0.95)'
-                                                : 'rgba(220, 38, 38, 0.95)',
-                                color: '#ffffff',
-                                textAlign: 'center',
-                            }}
-                        >
-                            <div>{feedback.text}</div>
-                            <div style={{ fontSize: '0.72rem', opacity: 0.85, marginTop: 2 }}>
-                                Lúc {feedback.time} • Đã quét {history.length} lượt
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Thanh Zoom (nếu điện thoại hỗ trợ) */}
-                    {scannerActive && hasZoom && (
-                        <div
-                            onClick={(e) => e.stopPropagation()}
-                            style={{
-                                position: 'absolute',
-                                bottom: 96,
-                                left: 24,
-                                right: 24,
-                                zIndex: 25,
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 10,
-                                background: 'rgba(15, 23, 42, 0.65)',
-                                padding: '6px 12px',
-                                borderRadius: 20,
-                            }}
-                        >
-                            <i className="fas fa-search-minus" style={{ color: '#fff', fontSize: '0.8rem' }}></i>
-                            <input
-                                type="range"
-                                min={zoomLimits.min}
-                                max={zoomLimits.max}
-                                step={zoomLimits.step}
-                                value={zoomLevel}
-                                onChange={(e) => handleZoomChange(parseFloat(e.target.value))}
-                                style={{ flex: 1, accentColor: '#38bdf8' }}
-                            />
-                            <span style={{ color: '#fff', fontSize: '0.78rem', fontWeight: 700, minWidth: 34, textAlign: 'right' }}>
-                                {zoomLevel.toFixed(1)}x
-                            </span>
-                        </div>
-                    )}
-                </div>
-
-                {/* ─── BOTTOM CONTROLS (Flash, Chọn ảnh, Nhập mã) ─── */}
-                <div className="zalo-qr-footer">
-                    {hasTorch && (
+                    {hasZoom && (
                         <button
                             type="button"
-                            className={`zalo-footer-btn${torchOn ? ' active' : ''}`}
-                            onClick={toggleTorch}
+                            className={`zalo-btn-icon zalo-zoom-btn ${zoomLevel > 1 ? 'on' : ''}`}
+                            onClick={toggleZoom}
+                            title="Chỉnh mức thu phóng"
                         >
-                            <i className="fas fa-bolt"></i>
-                            <span>{torchOn ? 'Tắt đèn' : 'Đèn Flash'}</span>
+                            {zoomLevel.toFixed(1)}x
                         </button>
                     )}
-
-                    <button
-                        type="button"
-                        className="zalo-footer-btn"
-                        onClick={() => fileInputRef.current?.click()}
-                        disabled={isScanningFile}
-                    >
-                        <i className={`fas ${isScanningFile ? 'fa-spinner fa-spin' : 'fa-image'}`}></i>
-                        <span>Chọn ảnh QR</span>
-                    </button>
-                    <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept="image/*"
-                        style={{ display: 'none' }}
-                        onChange={handleFileScan}
-                    />
-
-                    <button
-                        type="button"
-                        className={`zalo-footer-btn${showManualInput ? ' active' : ''}`}
-                        onClick={() => setShowManualInput((prev) => !prev)}
-                    >
-                        <i className="fas fa-keyboard"></i>
-                        <span>Nhập mã GV</span>
-                    </button>
+                    {hasTorch ? (
+                        <button
+                            type="button"
+                            className={`zalo-btn-icon zalo-torch-btn ${torchOn ? 'on' : ''}`}
+                            onClick={toggleTorch}
+                            title="Bật/Tắt đèn flash"
+                        >
+                            {torchOn ? '🔦' : '⚡'}
+                        </button>
+                    ) : (
+                        <div style={{ width: 40 }} />
+                    )}
                 </div>
+            </div>
 
-                {/* Ô nhập tay / máy quét USB */}
-                {showManualInput && (
-                    <form
-                        onSubmit={handleManualSubmit}
+            {/* 3. Thanh chọn Ca Ăn / Ca Ngủ nổi ngay dưới Top Bar */}
+            <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                    position: 'absolute',
+                    top: 'max(68px, calc(env(safe-area-inset-top, 0px) + 64px))',
+                    left: 16,
+                    right: 16,
+                    zIndex: 25,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: 6,
+                }}
+            >
+                <div
+                    style={{
+                        display: 'grid',
+                        gridTemplateColumns: '1fr 1fr',
+                        gap: 6,
+                        background: 'rgba(15, 23, 42, 0.85)',
+                        backdropFilter: 'blur(8px)',
+                        padding: 4,
+                        borderRadius: 12,
+                        border: '1px solid rgba(255,255,255,0.22)',
+                        width: '100%',
+                        maxWidth: 320,
+                    }}
+                >
+                    {[
+                        { key: '0', label: '🍽️ Ca Ăn', activeBg: '#ea580c' },
+                        { key: '1', label: '🛏️ Ca Ngủ', activeBg: '#4338ca' },
+                    ].map((opt) => {
+                        const active = targetCa === opt.key;
+                        return (
+                            <button
+                                key={opt.key}
+                                type="button"
+                                onClick={() => {
+                                    if (onChangeTargetCa) onChangeTargetCa(opt.key);
+                                    setFeedback(null);
+                                }}
+                                style={{
+                                    border: 'none',
+                                    borderRadius: 9,
+                                    padding: '8px 12px',
+                                    fontWeight: 800,
+                                    fontSize: '0.88rem',
+                                    cursor: 'pointer',
+                                    background: active ? opt.activeBg : 'transparent',
+                                    color: active ? '#ffffff' : 'rgba(255,255,255,0.75)',
+                                    boxShadow: active ? '0 2px 8px rgba(0,0,0,0.35)' : 'none',
+                                    transition: 'all 0.15s ease',
+                                }}
+                            >
+                                {opt.label}
+                            </button>
+                        );
+                    })}
+                </div>
+                {currentCamLabel && (
+                    <div
                         style={{
-                            position: 'absolute',
-                            bottom: 84,
-                            left: 14,
-                            right: 14,
-                            zIndex: 35,
-                            display: 'flex',
-                            gap: 8,
-                            background: 'rgba(15, 23, 42, 0.95)',
-                            padding: 10,
-                            borderRadius: 12,
-                            border: '1px solid rgba(255,255,255,0.2)',
+                            fontSize: '0.72rem',
+                            color: 'rgba(255,255,255,0.8)',
+                            background: 'rgba(0,0,0,0.45)',
+                            padding: '2px 10px',
+                            borderRadius: 999,
                         }}
                     >
+                        📷 {currentCamLabel}
+                    </div>
+                )}
+            </div>
+
+            {/* 4. Toast kết quả quét nổi */}
+            {feedback && (
+                <div
+                    className={`zalo-scan-toast ${feedback.type === 'error' ? 'warning' : feedback.type}`}
+                    style={{ top: 'max(146px, calc(env(safe-area-inset-top, 0px) + 142px))', zIndex: 35 }}
+                >
+                    <div className="zalo-toast-avatar">
+                        {feedback.type === 'success' ? '✅' : feedback.type === 'info' ? 'ℹ️' : '⚠️'}
+                    </div>
+                    <div className="zalo-toast-text">
+                        <strong className="zalo-toast-name" style={{ fontSize: '0.9rem' }}>{feedback.text}</strong>
+                        <span className="zalo-toast-sub">Lúc {feedback.time} • Đã quét {scanCount} lượt</span>
+                    </div>
+                </div>
+            )}
+
+            {/* 5. Khung ngắm QR & tia laser chính giữa */}
+            {scannerActive && (
+                <div className="zalo-center-container">
+                    <div className={`zalo-reticle-box ${boxFlash || ''}`}>
+                        <div className="zalo-corner tl"></div>
+                        <div className="zalo-corner tr"></div>
+                        <div className="zalo-corner bl"></div>
+                        <div className="zalo-corner br"></div>
+                        <div className="zalo-laser-line"></div>
+                    </div>
+
+                    <p className="zalo-guide-hint">
+                        {isMobileDevice
+                            ? 'Đưa mã QR trên Thẻ Bán Trú GV cách camera 15 – 20 cm'
+                            : 'Nên dùng điện thoại để quét bằng camera sau rõ nét nhất'}
+                    </p>
+
+                    <div className="zalo-secondary-actions" onClick={(e) => e.stopPropagation()}>
+                        <button
+                            type="button"
+                            className="zalo-action-chip-btn"
+                            onClick={() => fileInputRef.current?.click()}
+                            disabled={isScanningFile}
+                        >
+                            {isScanningFile ? '⏳ Đang quét ảnh...' : '🖼️ Quét từ ảnh'}
+                        </button>
+                        <button
+                            type="button"
+                            className="zalo-action-chip-btn"
+                            onClick={() => setShowManualInput((prev) => !prev)}
+                        >
+                            ⌨️ Nhập mã GV
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* 6. Lỗi Camera */}
+            {cameraError && (
+                <div
+                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                        position: 'absolute',
+                        top: '50%',
+                        left: 20,
+                        right: 20,
+                        transform: 'translateY(-50%)',
+                        zIndex: 30,
+                        background: 'rgba(15, 23, 42, 0.92)',
+                        border: '1px solid rgba(251, 191, 36, 0.5)',
+                        borderRadius: 14,
+                        padding: 20,
+                        textAlign: 'center',
+                        color: '#fde68a',
+                    }}
+                >
+                    <i className="fas fa-video-slash fa-2x" style={{ marginBottom: 10 }}></i>
+                    <p style={{ margin: '0 0 12px', fontSize: '0.9rem', lineHeight: 1.5 }}>{cameraError}</p>
+                    <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+                        <button type="button" className="zalo-action-chip-btn" onClick={() => fileInputRef.current?.click()}>
+                            🖼️ Quét từ ảnh
+                        </button>
+                        <button type="button" className="zalo-action-chip-btn" onClick={() => setShowManualInput(true)}>
+                            ⌨️ Nhập mã GV
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* 7. Ngăn nhập mã GV thủ công / máy quét USB */}
+            {showManualInput && (
+                <div className="zalo-manual-input-panel" onClick={(e) => e.stopPropagation()}>
+                    <div className="zalo-manual-header">
+                        <span>Nhập mã Giáo viên (VD: GV016)</span>
+                        <button type="button" onClick={() => setShowManualInput(false)}>✕</button>
+                    </div>
+                    <form className="zalo-manual-form" onSubmit={handleManualSubmit}>
                         <input
                             type="text"
-                            className="form-control"
                             autoFocus
                             value={manualText}
                             onChange={(e) => setManualText(e.target.value)}
-                            placeholder="Nhập mã GV (VD: GV016)..."
-                            style={{ flex: 1 }}
+                            placeholder="Nhập GV016 hoặc quét máy cầm tay..."
                         />
-                        <button type="submit" className="btn btn-primary" style={{ whiteSpace: 'nowrap' }}>
-                            Xác nhận
-                        </button>
+                        <button type="submit">Xác nhận</button>
                     </form>
-                )}
-            </div>
+                </div>
+            )}
         </div>
     );
 }
