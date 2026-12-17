@@ -270,7 +270,7 @@ export default function LichTrucAdmin() {
         ngay,
         loai_truc,
         nhiem_vu: originalPC?.nhiem_vu ?? 0,
-        xac_nhan_truc: true,
+        xac_nhan_truc: String(ngay || '') < '2026-12-21',
       });
       if (res.data?.ok) {
         const isOfficial = Boolean(res.data?.record?.ma_gv_truc_thay_id);

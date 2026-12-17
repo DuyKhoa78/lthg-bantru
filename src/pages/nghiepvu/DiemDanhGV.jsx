@@ -46,6 +46,8 @@ const todayVN = () => {
 };
 
 const DOW_NAMES = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+// Kể từ Thứ Hai tuần sau (21/12/2026), GV không mặc định có mặt nữa — phải quét QR (Admin điểm danh)
+const GV_QR_ATTENDANCE_START_DATE = '2026-12-21';
 
 export default function DiemDanhGV() {
   const { user, systemStatus } = useAuth();
@@ -124,6 +126,7 @@ export default function DiemDanhGV() {
   }, [date]);
 
   const isFutureDate = date > todayVN();
+  const isQrRequiredDay = date >= GV_QR_ATTENDANCE_START_DATE;
 
   // Navigation handlers
   const handlePrevDay = () => setDate(d => shiftDate(d, -1));
@@ -497,6 +500,30 @@ export default function DiemDanhGV() {
           </button>
         </div>
       </div>
+
+      {/* ─── BANNER CHẾ ĐỘ QUÉT QR BẮT BUỘC TỪ 21/12/2026 ─── */}
+      {isQrRequiredDay && (
+        <div
+          style={{
+            background: '#eef2ff',
+            border: '1px solid #c7d2fe',
+            borderRadius: 10,
+            padding: '10px 16px',
+            marginBottom: 16,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            color: '#312e81',
+            fontSize: '0.86rem',
+            fontWeight: 600,
+          }}
+        >
+          <i className="fas fa-qrcode" style={{ color: '#4338ca', fontSize: '1.05rem' }}></i>
+          <span>
+            Chế độ điểm danh mới (từ 21/12/2026): Giáo viên <strong>không mặc định Có mặt</strong> — Admin quét mã QR trên thẻ GV (hoặc xác nhận thủ công) để ghi nhận Có mặt.
+          </span>
+        </div>
+      )}
 
       {/* ─── DATE NAVIGATION & TOOLBAR ─── */}
       <div
@@ -1244,11 +1271,11 @@ export default function DiemDanhGV() {
                             Có mặt
                           </button>
 
-                          {/* Nút Vắng */}
+                          {/* Nút Vắng / Chưa điểm danh */}
                           <button
                             onClick={() => handleToggleStatus(item, false)}
                             disabled={isFutureDate}
-                            title={isFutureDate ? "Không thể điểm danh ngày chưa đến" : "Đánh dấu Vắng trực"}
+                            title={isFutureDate ? "Không thể điểm danh ngày chưa đến" : (isQrRequiredDay ? "Đánh dấu Chưa điểm danh / Vắng trực" : "Đánh dấu Vắng trực")}
                             style={{
                               border: 'none',
                               padding: '6px 14px',
@@ -1260,14 +1287,14 @@ export default function DiemDanhGV() {
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: 6,
-                              background: !isComat ? '#dc2626' : 'transparent',
+                              background: !isComat ? (isQrRequiredDay ? '#d97706' : '#dc2626') : 'transparent',
                               color: !isComat ? '#ffffff' : '#64748b',
-                              boxShadow: !isComat ? '0 1px 4px rgba(220,38,38,0.35)' : 'none',
+                              boxShadow: !isComat ? (isQrRequiredDay ? '0 1px 4px rgba(217,119,6,0.35)' : '0 1px 4px rgba(220,38,38,0.35)') : 'none',
                               transition: 'all 0.15s ease',
                             }}
                           >
-                            <i className="fas fa-times-circle"></i>
-                            Vắng
+                            <i className={`fas ${isQrRequiredDay ? 'fa-clock' : 'fa-times-circle'}`}></i>
+                            {isQrRequiredDay ? 'Chưa quét' : 'Vắng'}
                           </button>
                         </div>
                       </td>
